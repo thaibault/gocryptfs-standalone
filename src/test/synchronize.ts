@@ -88,9 +88,9 @@ const write = async (path: string, content: string) => {
  */
 const writePlain = (path: string, content: string) =>
     write(join(plain, path), content)
-// Simulates a change made by another machine in the synchronized vault.
 /**
- * Encrypts given content into the vault.
+ * Encrypts given content into the vault to simulate a change made by another
+ * machine.
  * @param path - Relative path to write.
  * @param content - Content to write.
  * @returns Promise resolving when written.

@@ -577,7 +577,6 @@ export const synchronize = async (
          */
         const getPath = (side: Side, path: string) =>
             join(roots[side], ...path.split('/'))
-        // Ensures an entry did not change since it was scanned.
         /**
          * Throws if the entry differs from the expected snapshot.
          * @param side - Side of the entry.
@@ -721,7 +720,6 @@ export const synchronize = async (
             }
         }
 
-        // Updates the state of given path from what is on disk now.
         /**
          * Records the current snapshots of given path in the state, forgets it
          * if gone on both sides and keeps one sided leftovers unchanged.

@@ -1292,7 +1292,6 @@ export const run = async (
                         pid, [...pairsByProcess.get(pid) ?? [], pair.name]
                     )
             }
-            // Removes locks of stopped processes (if still held by them).
             /**
              * Removes all known pair locks held by given process.
              * @param pid - Process id of the stopped daemon.

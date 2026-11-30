@@ -59,7 +59,6 @@ const createRunner = (
         }
     }
 }
-// The secret must never show up as command line argument.
 /**
  * Ensures neither the password nor its hex encoding was passed as
  * argument.

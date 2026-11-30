@@ -32,7 +32,6 @@ const HOST = 'host'
  */
 const file = (size: number, mtimeMs: number, ctimeMs = mtimeMs): Snapshot =>
     ({ctimeMs, mtimeMs, size, type: 'file'})
-// Cipher counterpart of a plain file snapshot.
 /**
  * Creates the cipher counterpart of a plain file snapshot.
  * @param snapshot - Plain snapshot.

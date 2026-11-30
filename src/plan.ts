@@ -180,7 +180,6 @@ export const createPlan = (
                 'cipher'
         }
     }
-    // Both sides exist and differ from the last known state (or are new).
     /**
      * Plans how to reconcile an entry existing on both sides which differ
      * from the last known state: records equal directories and links,
@@ -214,7 +213,6 @@ export const createPlan = (
                 ...resolveConflict(path, plainSnapshot, cipherSnapshot)
             })
     }
-    // Entry only exists on given side.
     /**
      * Plans to copy an entry to the other side.
      * @param path - Path of the entry.
@@ -227,7 +225,6 @@ export const createPlan = (
             {type: 'transfer', path, from}
         )
     }
-    // Entry was deleted on the other side than given.
     /**
      * Plans to propagate a deletion from the other side to given side, or to
      * copy the entry back if it was modified since the last known state.
