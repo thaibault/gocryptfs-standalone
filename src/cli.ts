@@ -80,6 +80,7 @@ import {
     getStopRequestPath,
     isDaemonCommandLine,
     STOP_REQUEST_POLL_INTERVAL_IN_MILLISECONDS,
+    STOP_TIMEOUT_IN_MILLISECONDS,
     stopDaemon
 } from './stop'
 import type {ProcessControl} from './stop'
@@ -166,6 +167,13 @@ Options:
   --seal-on-stop                 Let "daemon" remove the plaintext copies the
                                  vault holds when it stops and restore them
                                  on its next start (see readme for limits).
+  --stop-timeout <seconds>       Time "stop" waits for a daemon to finish a
+                                 running synchronization (default ${String(
+        STOP_TIMEOUT_IN_MILLISECONDS / 1000
+    )}).
+  --wait-for-seal                Let "stop" wait until a daemon finished
+                                 sealing its pairs instead of leaving it to
+                                 finish on its own after "--stop-timeout".
   --run-in-background            Let "daemon" ask for passwords and run the
                                  initial synchronization, then continue as
                                  detached process logging to "daemon.log" in
@@ -235,8 +243,6 @@ export interface Dependencies {
     service: Service
     // Stops a running daemon (defaults to SIGINT and SIGTERM).
     signal?: AbortSignal
-    // Time "stop" waits for a daemon (see "stop" module).
-    stopTimeoutInMilliseconds?: number
     // Continues a daemon detached, resolves with its process id.
     startInBackground: (options: BackgroundOptions) => Promise<number>
     watchPair: typeof watchPair
@@ -374,6 +380,8 @@ export const run = async (
                 [BACKGROUND_CHILD_OPTION_NAME]: {type: 'boolean'},
                 'run-in-background': {type: 'boolean'},
                 'seal-on-stop': {type: 'boolean'},
+                'stop-timeout': {type: 'string'},
+                'wait-for-seal': {type: 'boolean'},
                 exclude: {multiple: true, type: 'string'},
                 'trash-days': {type: 'string'},
                 interval: {type: 'string'},
@@ -423,6 +431,9 @@ export const run = async (
             throw new UsageError(
                 '"--seal-on-stop" applies to "daemon" and "pair add" only.'
             )
+        for (const name of ['stop-timeout', 'wait-for-seal'] as const)
+            if (values[name] !== undefined && command !== 'stop')
+                throw new UsageError(`"--${name}" applies to "stop" only.`)
         if (values['log-file'] !== undefined && !values['run-in-background'])
             throw new UsageError(
                 '"--log-file" applies to "daemon --run-in-background" only.'
@@ -1191,6 +1202,18 @@ export const run = async (
             }
         }
         case 'stop': {
+            let timeoutInMilliseconds = STOP_TIMEOUT_IN_MILLISECONDS
+            if (values['stop-timeout'] !== undefined) {
+                const seconds = Number(values['stop-timeout'])
+                if (!Number.isFinite(seconds) || seconds <= 0)
+                    throw new UsageError(
+                        '"--stop-timeout" has to be a positive number of ' +
+                        'seconds.'
+                    )
+
+                timeoutInMilliseconds = seconds * 1000
+            }
+
             const pairs = await getPairs(parameters)
             const control =
                 givenDependencies.processControl ?? createProcessControl()
@@ -1255,9 +1278,17 @@ export const run = async (
                         'application, stop it yourself if it is one.'
                     )
 
-                if (await stopDaemon(
-                    pid, control, givenDependencies.stopTimeoutInMilliseconds
-                ) === 'sealing')
+                if (await stopDaemon(pid, control, {
+                    onWaitForSeal: () => {
+                        output.log(
+                            `Daemon (process ${String(pid)}) of ${names} ` +
+                            'still seals its plaintext directories, waiting ' +
+                            'until done.'
+                        )
+                    },
+                    timeoutInMilliseconds,
+                    waitForSeal: values['wait-for-seal']
+                }) === 'sealing')
                     // NOTE: Keeps its locks until it is done.
                     output.log(
                         `Daemon (process ${String(pid)}) of ${names} is ` +

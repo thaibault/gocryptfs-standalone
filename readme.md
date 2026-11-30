@@ -394,6 +394,7 @@ gocryptfs-standalone daemon --run-in-background  # sync once, then continue deta
 gocryptfs-standalone daemon --run-in-background --log-file ~/sync.log
 gocryptfs-standalone daemon --seal-on-stop # remove the plaintext when stopping
 gocryptfs-standalone stop                  # stop daemons of all pairs (or given ones)
+gocryptfs-standalone stop --wait-for-seal  # return only after sealing finished
 gocryptfs-standalone service install       # start "daemon" after each log in
 gocryptfs-standalone service status
 gocryptfs-standalone service uninstall
@@ -561,9 +562,11 @@ in "daemon.lock" of each pair. Useful for log in scripts or terminals without
 a service.
 
 "stop" ends the daemons watching given or all configured pairs and waits until
-they finished a running synchronization (at most a minute). A daemon still
-sealing its pairs after that minute (see below) is reported as such and stops
-on its own when done, it keeps its locks until then. A daemon watching
+they finished a running synchronization (at most a minute,
+"--stop-timeout &lt;seconds&gt;" changes that). A daemon still sealing its pairs
+after that time (see below) is reported as such and stops on its own when
+done, it keeps its locks until then. With "--wait-for-seal" "stop" waits
+until the seal finished instead. A daemon watching
 further pairs stops for those as well, including one started by the service
 (until the next log in). Only processes identified as daemon of this
 application get stopped, so a process id reused after a crash is never hit.
@@ -588,9 +591,11 @@ it checks every second.
 
     "stop" beendet die Daemons der angegebenen oder aller eingerichteten
     Paare und wartet, bis sie einen laufenden Abgleich abgeschlossen haben
-    (höchstens eine Minute). Ein Daemon, der danach noch seine Paare
-    versiegelt (siehe unten), wird als solcher gemeldet und endet von selbst,
-    wenn er fertig ist, seine Sperren behält er bis dahin. Ein Daemon, der
+    (höchstens eine Minute, "--stop-timeout &lt;seconds&gt;" ändert das). Ein
+    Daemon, der danach noch seine Paare versiegelt (siehe unten), wird als
+    solcher gemeldet und endet von selbst, wenn er fertig ist, seine Sperren
+    behält er bis dahin. Mit "--wait-for-seal" wartet "stop" stattdessen,
+    bis das Versiegeln abgeschlossen ist. Ein Daemon, der
     weitere Paare überwacht, endet auch für diese, ebenso ein vom Dienst gestarteter (bis zur nächsten
     Anmeldung). Beendet werden nur Prozesse, die als Daemon dieser Anwendung
     erkannt werden, eine nach einem Absturz neu vergebene Prozess-ID trifft
@@ -618,9 +623,11 @@ it checks every second.
 
     "stop" arrête les démons surveillant les paires indiquées ou toutes les
     paires configurées et attend qu'ils aient terminé une synchronisation en
-    cours (une minute au plus). Un démon qui scelle encore ses paires après
-    cette minute (voir plus bas) est signalé comme tel et s'arrête de lui-même
-    une fois terminé, il garde ses verrous jusque-là. Un démon surveillant
+    cours (une minute au plus, "--stop-timeout &lt;seconds&gt;" change cela). Un
+    démon qui scelle encore ses paires après ce délai (voir plus bas) est
+    signalé comme tel et s'arrête de lui-même une fois terminé, il garde ses
+    verrous jusque-là. Avec "--wait-for-seal", "stop" attend plutôt la fin du
+    scellement. Un démon surveillant
     d'autres paires s'arrête aussi pour celles-ci, y compris celui lancé par le service (jusqu'à la
     prochaine connexion). Seuls les processus identifiés comme démon de cette
     application sont arrêtés, un identifiant de processus réattribué après un
@@ -700,11 +707,12 @@ Limits, sealing is no replacement for a real encrypted mount:
   "kill -9" or when the operating system ends the daemon before it finished
   (systemd after 90 seconds, launchd after about 20 seconds) the plaintext
   stays until the next start and stop. "stop" itself never interrupts a
-  seal: after a minute it reports that sealing is still running and the
-  daemon continues on its own.
+  seal: after a minute ("--stop-timeout") it reports that sealing is still
+  running (or waits for it with "--wait-for-seal") and the daemon continues
+  on its own.
   Windows does not tell console programs about log off or shut down, stop the
   daemon before ("gocryptfs-standalone stop"); closing its console window
-  leaves a few seconds only.<!--deDE:Versiegelt wird nur bei einem sauberen Beenden. Nach einem Absturz, einem Stromausfall, einem "kill -9" oder wenn das Betriebssystem den Daemon beendet, bevor er fertig ist (systemd nach 90 Sekunden, launchd nach etwa 20 Sekunden), bleibt der Klartext bis zum nächsten Start und Beenden liegen. "stop" selbst unterbricht nie ein Versiegeln: Nach einer Minute meldet es, dass noch versiegelt wird, und der Daemon macht allein weiter. Windows informiert Konsolenprogramme nicht über Abmelden oder Herunterfahren, daher den Daemon vorher beenden ("gocryptfs-standalone stop"); das Schließen seines Konsolenfensters lässt nur wenige Sekunden.--><!--frFR:Le scellement n'a lieu qu'à un arrêt propre. Après un plantage, une coupure de courant, un "kill -9" ou lorsque le système d'exploitation termine le démon avant qu'il ait fini (systemd après 90 secondes, launchd après environ 20 secondes), le texte en clair reste jusqu'au prochain démarrage et arrêt. "stop" lui-même n'interrompt jamais un scellement: après une minute, il signale que le scellement est encore en cours et le démon continue seul. Windows n'informe pas les programmes console de la déconnexion ou de l'arrêt, arrêtez donc le démon avant ("gocryptfs-standalone stop"); fermer sa fenêtre console ne laisse que quelques secondes.-->
+  leaves a few seconds only.<!--deDE:Versiegelt wird nur bei einem sauberen Beenden. Nach einem Absturz, einem Stromausfall, einem "kill -9" oder wenn das Betriebssystem den Daemon beendet, bevor er fertig ist (systemd nach 90 Sekunden, launchd nach etwa 20 Sekunden), bleibt der Klartext bis zum nächsten Start und Beenden liegen. "stop" selbst unterbricht nie ein Versiegeln: Nach einer Minute ("--stop-timeout") meldet es, dass noch versiegelt wird (oder wartet mit "--wait-for-seal" darauf), und der Daemon macht allein weiter. Windows informiert Konsolenprogramme nicht über Abmelden oder Herunterfahren, daher den Daemon vorher beenden ("gocryptfs-standalone stop"); das Schließen seines Konsolenfensters lässt nur wenige Sekunden.--><!--frFR:Le scellement n'a lieu qu'à un arrêt propre. Après un plantage, une coupure de courant, un "kill -9" ou lorsque le système d'exploitation termine le démon avant qu'il ait fini (systemd après 90 secondes, launchd après environ 20 secondes), le texte en clair reste jusqu'au prochain démarrage et arrêt. "stop" lui-même n'interrompt jamais un scellement: après une minute ("--stop-timeout"), il signale que le scellement est encore en cours (ou l'attend avec "--wait-for-seal") et le démon continue seul. Windows n'informe pas les programmes console de la déconnexion ou de l'arrêt, arrêtez donc le démon avant ("gocryptfs-standalone stop"); fermer sa fenêtre console ne laisse que quelques secondes.-->
 - Removing only unlinks files, their content is not wiped from the storage.
   SSDs, copy on write file systems (APFS, btrfs, ZFS), snapshots (e.g. local
   Time Machine snapshots), backups, search indexes, thumbnails and editor

@@ -135,14 +135,52 @@ describe('stop', () => {
             isSealing: () => false,
             terminate: (pid) => terminated.push(pid)
         }
+        const timing = {
+            pollIntervalInMilliseconds: 10, timeoutInMilliseconds: 50
+        }
 
-        await expect(stopDaemon(42, control, 50, 10)).rejects.toThrow(
+        await expect(stopDaemon(42, control, timing)).rejects.toThrow(
             'Daemon (process 42) did not stop within 0.05s.'
         )
         expect(terminated).toStrictEqual([42])
 
         // A long running seal is no failure.
-        expect(await stopDaemon(42, {...control, isSealing: () => true}, 50, 10))
-            .toStrictEqual('sealing')
+        expect(await stopDaemon(
+            42, {...control, isSealing: () => true}, timing
+        )).toStrictEqual('sealing')
+    })
+    test('stopDaemon waits for a seal', async () => {
+        // Seals for 150 ms, then needs a moment to exit.
+        const sealEnd = Date.now() + 150
+        const control: ProcessControl = {
+            getCommandLine: () => Promise.resolve(null),
+            isRunning: () => Date.now() < sealEnd + 20,
+            isSealing: () => Date.now() < sealEnd,
+            terminate: () => undefined
+        }
+        let waitedForSeal = 0
+
+        expect(await stopDaemon(42, control, {
+            onWaitForSeal: () => {
+                waitedForSeal += 1
+            },
+            pollIntervalInMilliseconds: 10,
+            timeoutInMilliseconds: 50,
+            waitForSeal: true
+        })).toStrictEqual('stopped')
+        expect(waitedForSeal).toStrictEqual(1)
+        expect(Date.now()).toBeGreaterThanOrEqual(sealEnd)
+
+        // A daemon hanging after its seal still times out.
+        const hangingSealEnd = Date.now() + 30
+        await expect(stopDaemon(42, {
+            ...control,
+            isRunning: () => true,
+            isSealing: () => Date.now() < hangingSealEnd
+        }, {
+            pollIntervalInMilliseconds: 10,
+            timeoutInMilliseconds: 50,
+            waitForSeal: true
+        })).rejects.toThrow('Daemon (process 42) did not stop within 0.05s.')
     })
 })

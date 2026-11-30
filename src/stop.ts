@@ -124,36 +124,64 @@ export const createProcessControl = (
 export const isDaemonCommandLine = (commandLine: string): boolean =>
     commandLine.includes(APPLICATION_NAME) &&
     /(^|[\s"'])daemon($|[\s"'])/.test(commandLine)
+export interface StopOptions {
+    // Called once when "waitForSeal" keeps waiting for a sealing daemon.
+    onWaitForSeal?: () => void
+    pollIntervalInMilliseconds?: number
+    timeoutInMilliseconds?: number
+    // Waits as long as the daemon seals instead of returning "sealing".
+    waitForSeal?: boolean
+}
 /**
  * Asks given daemon to stop and waits until it did, it finishes a running
  * synchronization first. A daemon still sealing its pairs after the timeout
- * is left to finish on its own.
+ * is left to finish on its own unless "waitForSeal" is set, then the timeout
+ * starts again as long as it seals.
  * @param pid - Process id of the daemon.
  * @param control - Process controls.
- * @param timeoutInMilliseconds - Time to wait for the stop.
- * @param pollIntervalInMilliseconds - Time between checks.
+ * @param options - Timing and sealing behavior.
+ * @param options.onWaitForSeal - Called once when waiting for a seal.
+ * @param options.pollIntervalInMilliseconds - Time between checks.
+ * @param options.timeoutInMilliseconds - Time to wait for the stop.
+ * @param options.waitForSeal - Waits until a running seal finished.
  * @returns Promise resolving with "stopped" when the process stopped or
  * "sealing" if it still seals after the timeout.
  */
 export const stopDaemon = async (
     pid: number,
     control: ProcessControl,
-    timeoutInMilliseconds = STOP_TIMEOUT_IN_MILLISECONDS,
-    pollIntervalInMilliseconds = STOP_POLL_INTERVAL_IN_MILLISECONDS
+    {
+        onWaitForSeal,
+        pollIntervalInMilliseconds = STOP_POLL_INTERVAL_IN_MILLISECONDS,
+        timeoutInMilliseconds = STOP_TIMEOUT_IN_MILLISECONDS,
+        waitForSeal = false
+    }: StopOptions = {}
 ): Promise<'sealing' | 'stopped'> => {
     control.terminate(pid)
 
-    const end = Date.now() + timeoutInMilliseconds
+    let end = Date.now() + timeoutInMilliseconds
+    let isWaitingForSeal = false
     while (control.isRunning(pid)) {
+        /*
+            NOTE: Gives the daemon the whole timeout again to exit after its
+            seal finished.
+        */
+        if (isWaitingForSeal && control.isSealing(pid))
+            end = Date.now() + timeoutInMilliseconds
+
         if (Date.now() > end) {
             // NOTE: Removing large plaintext directories may take a while.
-            if (control.isSealing(pid))
+            if (!control.isSealing(pid))
+                throw new Error(
+                    `Daemon (process ${String(pid)}) did not stop within ` +
+                    `${String(timeoutInMilliseconds / 1000)}s.`
+                )
+            if (!waitForSeal)
                 return 'sealing'
 
-            throw new Error(
-                `Daemon (process ${String(pid)}) did not stop within ` +
-                `${String(timeoutInMilliseconds / 1000)}s.`
-            )
+            isWaitingForSeal = true
+            onWaitForSeal?.()
+            end = Date.now() + timeoutInMilliseconds
         }
 
         await new Promise((resolve) =>

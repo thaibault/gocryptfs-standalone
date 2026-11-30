@@ -870,15 +870,17 @@ describe('cli', () => {
 
             // A daemon still sealing after the timeout keeps its locks.
             await writeFile(getLockPath(vault, plain), '100')
-            const sealing = await runWithPairs(['stop', 'first'], undefined, {
-                processControl: {
-                    ...processControl,
-                    isRunning: (pid) => pid === 100,
-                    isSealing: () => true,
-                    terminate: () => undefined
-                },
-                stopTimeoutInMilliseconds: 50
-            })
+            const sealingControl: ProcessControl = {
+                ...processControl,
+                isRunning: (pid) => pid === 100,
+                isSealing: () => true,
+                terminate: () => undefined
+            }
+            const sealing = await runWithPairs(
+                ['stop', 'first', '--stop-timeout', '0.05'],
+                undefined,
+                {processControl: sealingControl}
+            )
             expect(sealing.code).toStrictEqual(0)
             expect(sealing.logs).toStrictEqual([
                 'Daemon (process 100) of "first" is still sealing its ' +
@@ -886,7 +888,41 @@ describe('cli', () => {
                 'its log).'
             ])
             expect(existsSync(getLockPath(vault, plain))).toStrictEqual(true)
-            await rm(getLockPath(vault, plain))
+
+            // "--wait-for-seal" waits until the seal finished.
+            const sealEnd = Date.now() + 150
+            const waited = await runWithPairs(
+                ['stop', 'first', '--stop-timeout', '0.05', '--wait-for-seal'],
+                undefined,
+                {
+                    processControl: {
+                        ...sealingControl,
+                        isRunning: (pid) =>
+                            pid === 100 && Date.now() < sealEnd + 20,
+                        isSealing: () => Date.now() < sealEnd
+                    }
+                }
+            )
+            expect(waited.code).toStrictEqual(0)
+            expect(waited.logs).toStrictEqual([
+                'Daemon (process 100) of "first" still seals its plaintext ' +
+                'directories, waiting until done.',
+                'Stopped daemon (process 100) of "first".'
+            ])
+            expect(existsSync(getLockPath(vault, plain))).toStrictEqual(false)
+
+            for (const argv of [
+                ['stop', '--stop-timeout', '0'],
+                ['stop', '--stop-timeout', 'soon']
+            ])
+                expect((await runWithPairs(argv)).errors).toStrictEqual([
+                    '"--stop-timeout" has to be a positive number of seconds.'
+                ])
+            for (const option of ['--stop-timeout=5', '--wait-for-seal'])
+                expect((await runWithPairs(['sync', option])).errors)
+                    .toStrictEqual([
+                        `"${option.split('=')[0]}" applies to "stop" only.`
+                    ])
 
             for (const name of ['first', 'second', 'third'])
                 await runWithPairs(['pair', 'remove', name])
