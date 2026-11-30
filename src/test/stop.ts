@@ -49,6 +49,13 @@ describe('stop', () => {
     })
     test('getCommandLine queries the platform', async () => {
         const calls: Array<string> = []
+        /**
+         * Records given call and answers with a command line, failing for
+         * process 2.
+         * @param command - Command to run.
+         * @param parameters - Parameters of the command.
+         * @returns Promise resolving to the command result.
+         */
         const run: CommandRunner = (command, parameters) => {
             calls.push([command, ...parameters].join(' '))
 

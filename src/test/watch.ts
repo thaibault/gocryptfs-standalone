@@ -67,6 +67,14 @@ describe('watch', () => {
         const closed: Array<string> = []
         const errors: Array<Error> = []
         const changes: Array<Change> = []
+        /**
+         * Fakes watching a directory: records the change callback, reports an
+         * error right away and records closing.
+         * @param path - Directory to watch.
+         * @param onChange - Receives changed paths.
+         * @param onError - Receives errors.
+         * @returns Watcher.
+         */
         const watchFake: WatchDirectory = (path, onChange, onError) => {
             callbacks.set(path, onChange)
             onError(new Error(path))

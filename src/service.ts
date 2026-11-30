@@ -94,6 +94,11 @@ export const createLaunchdPlist = (
     logPath: string,
     environment: Record<string, string>
 ): string => {
+    /**
+     * Renders given values as property list string elements.
+     * @param values - Values to render.
+     * @returns Indented string elements, one per line.
+     */
     const strings = (values: Array<string>) =>
         values.map((value) => `        <string>${escapeXML(value)}</string>`)
             .join('\n')
@@ -144,6 +149,11 @@ ${variables}
 export const createSystemdUnit = (
     program: Array<string>, environment: Record<string, string>
 ): string => {
+    /**
+     * Quotes given value for systemd command lines.
+     * @param value - Value to quote.
+     * @returns Quoted and escaped value.
+     */
     const quote = (value: string) =>
         `"${value.replace(/\\/g, '\\\\').replace(/"/g, '\\"')}"`
 
@@ -315,6 +325,12 @@ export const createService = (
         'systemd/user',
         unitName
     )
+    /**
+     * Runs given systemctl command for the user instance.
+     * @param parameters - Parameters to pass after "--user".
+     * @returns Promise resolving to the command result, rejecting if it
+     * failed.
+     */
     const systemctl = async (parameters: Array<string>) => {
         const result = await run('systemctl', ['--user', ...parameters])
         if (result.code !== 0)

@@ -40,6 +40,10 @@ import {
     VAULT_FIXTURE_PATH
 } from '../fixture'
 // endregion
+/**
+ * Loads the raw content of the fixture vault configuration.
+ * @returns Promise resolving to the parsed configuration file.
+ */
 const loadRawFixture = async (): Promise<Record<string, unknown>> =>
     JSON.parse(await readFile(
         join(VAULT_FIXTURE_PATH, 'gocryptfs.conf'), {encoding: 'utf-8'}
@@ -132,6 +136,11 @@ describe('configuration', () => {
             const fixture = await readFile(
                 join(VAULT_FIXTURE_PATH, 'gocryptfs.conf'), {encoding: 'utf-8'}
             )
+            /**
+             * Extracts the key part of each line.
+             * @param text - Configuration file content.
+             * @returns Line prefixes before their colon.
+             */
             const getKeyPaths = (text: string) =>
                 text.split('\n').map((line) => line.replace(/:.*/, ''))
             expect(getKeyPaths(content)).toStrictEqual(getKeyPaths(fixture))

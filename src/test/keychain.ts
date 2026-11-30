@@ -39,6 +39,12 @@ interface Call {
     input?: string
     parameters: Array<string>
 }
+/**
+ * Creates a command runner recording its calls and answering with given
+ * result.
+ * @param result - Result to answer with (succeeds by default).
+ * @returns Recorded calls and the runner.
+ */
 const createRunner = (
     result: Partial<CommandResult> = {}
 ): {calls: Array<Call>, run: CommandRunner} => {
@@ -54,6 +60,11 @@ const createRunner = (
     }
 }
 // The secret must never show up as command line argument.
+/**
+ * Ensures neither the password nor its hex encoding was passed as
+ * argument.
+ * @param calls - Recorded command calls.
+ */
 const expectNoSecretInArguments = (calls: Array<Call>) => {
     for (const {parameters} of calls)
         for (const parameter of parameters) {

@@ -217,12 +217,28 @@ const waitFor = async (
 const test = async (executable: string): Promise<void> => {
     const program = resolve(executable)
     const root = await mkdtemp(join(tmpdir(), `${NAME}-smoke-`))
+    /**
+     * Resolves given segments inside the temporary test root.
+     * @param segments - Path segments.
+     * @returns Absolute path.
+     */
     const path = (...segments: Array<string>) => join(root, ...segments)
     const environment = {
         GOCRYPTFS_STANDALONE_CONFIGURATION_DIRECTORY: path('configuration')
     }
+    /**
+     * Runs the executable with the test environment and checks its exit
+     * code.
+     * @param parameters - Command line parameters.
+     * @param expectedCode - Expected exit code.
+     * @returns Result of the run.
+     */
     const run = (parameters: Array<string>, expectedCode = 0) =>
         check(program, parameters, environment, expectedCode)
+    /**
+     * Announces the next check.
+     * @param description - Description of the check.
+     */
     const step = (description: string) => {
         console.log(`- ${description}`)
     }
@@ -343,6 +359,10 @@ const test = async (executable: string): Promise<void> => {
         step('daemon in the background and stop')
         run(['daemon', '--run-in-background'])
         const logPath = path('configuration', 'daemon.log')
+        /**
+         * Reads the log of the background daemon.
+         * @returns Log content or an empty string if there is none yet.
+         */
         const readLog = () =>
             existsSync(logPath) ?
                 readFileSync(logPath, {encoding: 'utf-8'}) :

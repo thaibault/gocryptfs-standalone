@@ -84,6 +84,11 @@ export const getOtherSide = (side: Side): Side =>
  * @returns Formatted date.
  */
 export const formatConflictDate = (date: Date): string => {
+    /**
+     * Pads given number to two digits.
+     * @param value - Number to pad.
+     * @returns Padded number.
+     */
     const pad = (value: number) => String(value).padStart(2, '0')
 
     return `${String(date.getFullYear())}-${pad(date.getMonth() + 1)}-` +
@@ -144,6 +149,14 @@ export const createPlan = (
     const actions: Array<Action> = []
     const conflictPaths = new Set<string>()
 
+    /**
+     * Determines a free conflict copy path for given path and which side's
+     * (older) version gets renamed.
+     * @param path - Conflicting path.
+     * @param plainSnapshot - Snapshot of the plaintext side.
+     * @param cipherSnapshot - Snapshot of the vault side.
+     * @returns Conflict path and losing side.
+     */
     const resolveConflict = (
         path: string, plainSnapshot: Snapshot, cipherSnapshot: Snapshot
     ): ConflictResolution => {
@@ -168,6 +181,14 @@ export const createPlan = (
         }
     }
     // Both sides exist and differ from the last known state (or are new).
+    /**
+     * Plans how to reconcile an entry existing on both sides which differ
+     * from the last known state: records equal directories and links,
+     * compares or reports conflicts for files.
+     * @param path - Path of the entry.
+     * @param plainSnapshot - Snapshot of the plaintext side.
+     * @param cipherSnapshot - Snapshot of the vault side.
+     */
     const planDivergence = (
         path: string, plainSnapshot: Snapshot, cipherSnapshot: Snapshot
     ) => {
@@ -194,6 +215,12 @@ export const createPlan = (
             })
     }
     // Entry only exists on given side.
+    /**
+     * Plans to copy an entry to the other side.
+     * @param path - Path of the entry.
+     * @param snapshot - Snapshot of the existing entry.
+     * @param from - Side the entry exists on.
+     */
     const planCopy = (path: string, snapshot: Snapshot, from: Side) => {
         actions.push(snapshot.type === 'directory' ?
             {type: 'createDirectory', path, side: getOtherSide(from)} :
@@ -201,6 +228,14 @@ export const createPlan = (
         )
     }
     // Entry was deleted on the other side than given.
+    /**
+     * Plans to propagate a deletion from the other side to given side, or to
+     * copy the entry back if it was modified since the last known state.
+     * @param path - Path of the entry.
+     * @param snapshot - Snapshot of the entry still existing on given side.
+     * @param side - Side the entry still exists on.
+     * @param last - Last known snapshot of the entry on given side.
+     */
     const planDeletion = (
         path: string, snapshot: Snapshot, side: Side, last: Snapshot
     ) => {
@@ -299,8 +334,18 @@ export const createPlan = (
         }
     }
 
+    /**
+     * Determines the execution rank of given action.
+     * @param action - Action to rank.
+     * @returns Index in the action order.
+     */
     const getRank = (action: Action): number =>
         ACTION_ORDER.indexOf(action.type)
+    /**
+     * Determines the nesting depth of given path.
+     * @param path - Relative posix path.
+     * @returns Number of path segments.
+     */
     const getDepth = (path: string): number => path.split('/').length
 
     return actions.sort((first, second) =>

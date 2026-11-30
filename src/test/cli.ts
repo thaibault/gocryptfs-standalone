@@ -39,6 +39,11 @@ import {
     VAULT_FIXTURE_PATH
 } from '../fixture'
 // endregion
+/**
+ * Creates output channels collecting everything written to them.
+ * @param isTerminal - Indicates whether to pretend being a terminal.
+ * @returns Output channels and the collected errors, logs and data.
+ */
 const createOutput = (isTerminal = false) => {
     const result = {
         errors: [] as Array<string>,
@@ -313,6 +318,15 @@ describe('cli', () => {
                 Promise.resolve(String(serviceCalls.push('uninstall')))
         }
         const backgroundStarts: Array<BackgroundOptions> = []
+        /**
+         * Runs the command line interface with fake keychain, service and
+         * background start, collecting its output.
+         * @param argv - Arguments to run with.
+         * @param signal - Signal to stop a daemon.
+         * @param dependencies - Further dependencies to replace.
+         * @returns Promise resolving to the exit code and the collected
+         * output.
+         */
         const runWithPairs = (
             argv: Array<string>,
             signal?: AbortSignal,
@@ -554,6 +568,13 @@ describe('cli', () => {
 
                 await mkdir(sealPlain, {recursive: true})
                 await writeFile(join(sealPlain, 'a.txt'), 'a')
+                /**
+                 * Runs the daemon for the sealed pair shortly and expects
+                 * it to succeed.
+                 * @param argv - Additional arguments.
+                 * @returns Promise resolving to the logged lines without
+                 * timestamps.
+                 */
                 const runDaemonFor = async (argv: Array<string>) => {
                     const controller = new AbortController()
                     setTimeout(() => {
@@ -803,6 +824,12 @@ describe('cli', () => {
                 ])).code).toStrictEqual(0)
             }
             delete process.env.GOCRYPTFS_PASSWORD
+            /**
+             * Determines the daemon lock file path of given pair.
+             * @param pairVault - Vault of the pair.
+             * @param pairPlain - Plaintext directory of the pair.
+             * @returns Path of the lock file.
+             */
             const getLockPath = (pairVault: string, pairPlain: string) =>
                 join(getPairDirectory(pairPlain, pairVault), DAEMON_LOCK_FILE_NAME)
             const thirdLock = getLockPath(

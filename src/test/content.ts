@@ -42,6 +42,11 @@ import {
 // endregion
 const KEY = deriveContentKey(Buffer.from(VAULT_FIXTURE_MASTER_KEY, 'hex'))
 
+/**
+ * Concatenates all given blocks.
+ * @param blocks - Blocks to collect.
+ * @returns Promise resolving to the concatenated blocks.
+ */
 const collect = async (blocks: AsyncGenerator<Buffer>): Promise<Buffer> => {
     const result: Array<Buffer> = []
     for await (const block of blocks)

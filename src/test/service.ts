@@ -35,8 +35,19 @@ import type {Change} from '../type'
 // endregion
 const PROGRAM = ['/opt/node', '/opt/app/index.js']
 
+/**
+ * Creates a command runner recording its calls and reporting a running
+ * service.
+ * @returns Recorded calls and the runner.
+ */
 const createRunner = () => {
     const calls: Array<string> = []
+    /**
+     * Records given call and reports a running service.
+     * @param command - Command to run.
+     * @param parameters - Parameters of the command.
+     * @returns Promise resolving to a successful result.
+     */
     const run: CommandRunner = (command, parameters) => {
         calls.push([command, ...parameters].join(' '))
 
@@ -47,6 +58,11 @@ const createRunner = () => {
 
     return {calls, run}
 }
+/**
+ * Checks whether given path exists.
+ * @param path - Path to check.
+ * @returns Promise resolving to true if the path exists.
+ */
 const exists = async (path: string) => {
     try {
         await stat(path)
@@ -151,6 +167,13 @@ describe('service', () => {
 })
 
 describe('daemon', () => {
+    /**
+     * Creates a resolved pair for the daemon.
+     * @param name - Name of the pair.
+     * @param interval - Synchronization interval in milliseconds.
+     * @param watch - Indicates whether to watch for changes.
+     * @returns Resolved pair.
+     */
     const createPair = (
         name: string, interval: number, watch = false
     ): ResolvedPair => ({
@@ -272,7 +295,16 @@ describe('daemon', () => {
         const logs: Array<string> = []
         const runTimes: Array<number> = []
         let closed = 0
+        /**
+         * Reports a change to the daemon, gets replaced by the watcher
+         * callback once watching started.
+         * @param _ - Change to report.
+         * @returns Nothing.
+         */
         let onChange = (_: Change) => undefined as void
+        /**
+         * Reports a change of the same plaintext file.
+         */
         const change = () => {
             onChange({path: 'a.txt', side: 'plain'})
         }
@@ -327,6 +359,12 @@ describe('daemon', () => {
         const controller = new AbortController()
         const checked: Array<Array<Change>> = []
         let runs = 0
+        /**
+         * Reports a change to the daemon, gets replaced by the watcher
+         * callback once watching started.
+         * @param _ - Change to report.
+         * @returns Nothing.
+         */
         let onChange = (_: Change) => undefined as void
 
         await runDaemon({
@@ -420,6 +458,12 @@ describe('daemon', () => {
         let runs = 0
         let watchCalls = 0
         let closed = 0
+        /**
+         * Reports a watcher error to the daemon, replaced by the watcher
+         * callback once watching started.
+         * @param _ - Error to report.
+         * @returns Nothing.
+         */
         let onError = (_: Error) => undefined as void
 
         await runDaemon({

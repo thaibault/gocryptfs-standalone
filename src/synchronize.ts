@@ -141,6 +141,14 @@ export const scan = async (
 ): Promise<ScanResult> => {
     const result: ScanResult = {skipped: [], snapshots: new Map()}
 
+    /**
+     * Recursively records snapshots of all entries in given directory,
+     * leaving out internal, temporary, excluded, reserved and unsupported
+     * entries (the latter two get reported as skipped).
+     * @param directory - Directory to walk.
+     * @param prefix - Relative posix path of the directory.
+     * @returns Promise resolving when the directory has been walked.
+     */
     const walk = async (directory: string, prefix: string) => {
         for (const entry of await readdir(directory, {withFileTypes: true})) {
             const path = prefix ? `${prefix}/${entry.name}` : entry.name
@@ -310,6 +318,12 @@ export const removePlaintext = async (
     entries: Record<string, StateEntry>,
     isExcluded: ExcludeMatcher = excludeNothing
 ): Promise<SealResult> => {
+    /**
+     * Determines the absolute path of given relative path on given side.
+     * @param side - Side to resolve against.
+     * @param path - Relative posix path.
+     * @returns Absolute path.
+     */
     const getPath = (side: Side, path: string) =>
         join(roots[side], ...path.split('/'))
     const kept = new Map<string, string>()
@@ -555,9 +569,22 @@ export const synchronize = async (
             return result
         }
 
+        /**
+         * Determines the absolute path of given relative path on given side.
+         * @param side - Side to resolve against.
+         * @param path - Relative posix path.
+         * @returns Absolute path.
+         */
         const getPath = (side: Side, path: string) =>
             join(roots[side], ...path.split('/'))
         // Ensures an entry did not change since it was scanned.
+        /**
+         * Throws if the entry differs from the expected snapshot.
+         * @param side - Side of the entry.
+         * @param path - Relative posix path of the entry.
+         * @param expected - Snapshot taken while scanning (undefined if it did
+         * not exist).
+         */
         const assertUnchanged = async (
             side: Side, path: string, expected: Snapshot | undefined
         ) => {
@@ -571,6 +598,14 @@ export const synchronize = async (
         }
 
         // NOTE: An undefined expected snapshot means "must not exist".
+        /**
+         * Encrypts or decrypts an entry (or recreates a symbolic link) to the
+         * other side, ensuring neither side changed since scanning.
+         * @param path - Relative posix path of the entry.
+         * @param from - Side to copy from.
+         * @param expectedSource - Expected snapshot of the source.
+         * @param expectedTarget - Expected snapshot of the target.
+         */
         const transfer = async (
             path: string,
             from: Side,
@@ -603,6 +638,14 @@ export const synchronize = async (
             )
         }
 
+        /**
+         * Renames the losing version to the conflict path and transfers both
+         * versions to the other side respectively.
+         * @param path - Relative posix path of the conflicting entry.
+         * @param resolution - Conflict path and losing side.
+         * @param resolution.conflictPath - Path of the conflict copy.
+         * @param resolution.loser - Side whose version gets renamed.
+         */
         const resolveConflict = async (
             path: string, {conflictPath, loser}: ConflictResolution
         ) => {
@@ -622,6 +665,10 @@ export const synchronize = async (
             await transfer(conflictPath, loser, conflictSnapshot, undefined)
         }
 
+        /**
+         * Applies given action to the file system.
+         * @param action - Action to apply.
+         */
         const apply = async (action: Action) => {
             switch (action.type) {
             case 'transfer':
@@ -675,6 +722,11 @@ export const synchronize = async (
         }
 
         // Updates the state of given path from what is on disk now.
+        /**
+         * Records the current snapshots of given path in the state, forgets it
+         * if gone on both sides and keeps one sided leftovers unchanged.
+         * @param path - Relative posix path to refresh.
+         */
         const refresh = async (path: string) => {
             const plain = await getSnapshot(getPath('plain', path))
             const cipher = await getSnapshot(getPath('cipher', path))

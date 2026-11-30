@@ -300,6 +300,11 @@ const assertNoOverlappingPairs = (
  * @returns Description or null for pure bookkeeping actions.
  */
 export const describeAction = (action: Action): null | string => {
+    /**
+     * Names given side for humans.
+     * @param side - Side to name.
+     * @returns Human readable side name.
+     */
     const sideName = (side: 'cipher' | 'plain') =>
         side === 'plain' ? 'plaintext' : 'vault'
 
@@ -358,6 +363,10 @@ export const run = async (
     output: Output = defaultOutput,
     givenDependencies: Partial<Dependencies> = {}
 ): Promise<number> => {
+    /**
+     * Determines the keychain to use.
+     * @returns Given keychain or the platform one.
+     */
     const getKeychain = () => givenDependencies.keychain ?? createKeychain()
 
     try {
@@ -439,6 +448,10 @@ export const run = async (
                 '"--log-file" applies to "daemon --run-in-background" only.'
             )
 
+        /**
+         * Ensures exactly given parameters are passed to the current command.
+         * @param names - Names of the expected parameters.
+         */
         const expectParameters = (names: Array<string>) => {
             if (parameters.length !== names.length)
                 throw new UsageError(
@@ -447,6 +460,11 @@ export const run = async (
                 )
         }
 
+        /**
+         * Asks for the password via the given password options.
+         * @param confirm - Indicates whether to ask for a confirmation.
+         * @returns Promise resolving to the password as buffer.
+         */
         const getPasswordBuffer = async (confirm = false) =>
             Buffer.from(await getPassword({
                 confirm,
@@ -461,6 +479,15 @@ export const run = async (
             NOTE: Password options given on the command line take precedence
             over the one configured for a pair.
         */
+        /**
+         * Derives the content key of given vault from the master key or the
+         * password (explicitly given ones or the one configured for the pair).
+         * A given master key is checked against existing vault content.
+         * @param vaultPath - Vault to unlock.
+         * @param pair - Pair the vault belongs to.
+         * @param configurationPath - Configuration file of the vault.
+         * @returns Promise resolving to the content key.
+         */
         const getContentKey = async (
             vaultPath: string,
             pair?: ResolvedPair,
@@ -507,6 +534,10 @@ export const run = async (
             return contentKey
         }
 
+        /**
+         * Parses the "--trash-days" option.
+         * @returns Number of days or undefined if not given.
+         */
         const parseTrashDays = (): number | undefined => {
             if (values['trash-days'] === undefined)
                 return undefined
@@ -520,6 +551,10 @@ export const run = async (
             return days
         }
 
+        /**
+         * Parses the "--max-delete-percent" option.
+         * @returns Percentage or undefined if not given.
+         */
         const parseMaximalDeletionPercentage = (): number | undefined => {
             if (values['max-delete-percent'] === undefined)
                 return undefined
@@ -534,6 +569,16 @@ export const run = async (
             return percentage
         }
 
+        /**
+         * Synchronizes given pair and reports actions, failures and sealing.
+         * @param pair - Pair to synchronize.
+         * @param contentKey - Content key of the vault.
+         * @param log - Receives human readable progress lines.
+         * @param dryRun - Indicates whether to only plan the actions.
+         * @param seal - Indicates whether to seal the pair afterwards.
+         * @returns Promise resolving to the number of changes, whether
+         * something failed and a summary.
+         */
         const synchronizePair = async (
             pair: ResolvedPair,
             contentKey: Buffer,
@@ -595,6 +640,12 @@ export const run = async (
             }
         }
 
+        /**
+         * Loads, checks and resolves given configured pairs (all if none are
+         * given) and applies options given on the command line.
+         * @param names - Names of the pairs to resolve.
+         * @returns Promise resolving to the resolved pairs.
+         */
         const getPairs = async (names: Array<string>) => {
             const settings = await loadSettings()
             // NOTE: Also checks pairs not given, they may run elsewhere.
@@ -1076,6 +1127,9 @@ export const run = async (
                 }
 
                 const abortController = new AbortController()
+                /**
+                 * Aborts the daemon.
+                 */
                 const stop = () => {
                     abortController.abort()
                 }
@@ -1110,6 +1164,10 @@ export const run = async (
                     stopRequestPoller.unref()
                 }
 
+                /**
+                 * Logs given text prefixed with the current time.
+                 * @param text - Text to log.
+                 */
                 const log = (text: string) => {
                     output.log(`${new Date().toISOString()} ${text}`)
                 }
@@ -1235,6 +1293,10 @@ export const run = async (
                     )
             }
             // Removes locks of stopped processes (if still held by them).
+            /**
+             * Removes all known pair locks held by given process.
+             * @param pid - Process id of the stopped daemon.
+             */
             const removeLocks = async (pid: number) => {
                 for (const path of lockPaths.values())
                     try {

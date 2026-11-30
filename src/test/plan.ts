@@ -23,21 +23,50 @@ import type {Action, Snapshot, StateEntry} from '../type'
 const DATE = new Date(2026, 10, 7, 13, 4, 5)
 const HOST = 'host'
 
+/**
+ * Creates a file snapshot.
+ * @param size - File size.
+ * @param mtimeMs - Modification time.
+ * @param ctimeMs - Change time (defaults to the modification time).
+ * @returns Snapshot.
+ */
 const file = (size: number, mtimeMs: number, ctimeMs = mtimeMs): Snapshot =>
     ({ctimeMs, mtimeMs, size, type: 'file'})
 // Cipher counterpart of a plain file snapshot.
+/**
+ * Creates the cipher counterpart of a plain file snapshot.
+ * @param snapshot - Plain snapshot.
+ * @returns Snapshot with the encrypted size.
+ */
 const encrypted = (snapshot: Snapshot): Snapshot =>
     ({...snapshot, size: getCipherSize(snapshot.size)})
 const directory: Snapshot =
     {ctimeMs: 0, mtimeMs: 0, size: 0, type: 'directory'}
+/**
+ * Creates a symbolic link snapshot.
+ * @param target - Link target.
+ * @returns Snapshot.
+ */
 const link = (target: string): Snapshot =>
     ({ctimeMs: 0, mtimeMs: 0, size: 0, target, type: 'symbolicLink'})
 
+/**
+ * Creates a state entry of a synchronized entry.
+ * @param snapshot - Plain snapshot.
+ * @returns State entry with the matching cipher snapshot.
+ */
 const synced = (snapshot: Snapshot): StateEntry => ({
     cipher: snapshot.type === 'file' ? encrypted(snapshot) : snapshot,
     plain: snapshot
 })
 
+/**
+ * Creates a plan for given snapshots with the test host and date.
+ * @param plain - Plain snapshots by path.
+ * @param cipher - Cipher snapshots by path.
+ * @param state - State after the last synchronization.
+ * @returns Planned actions.
+ */
 const plan = (
     plain: Record<string, Snapshot>,
     cipher: Record<string, Snapshot>,

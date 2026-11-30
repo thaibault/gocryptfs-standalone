@@ -99,6 +99,9 @@ export const sleep = (
             return
         }
 
+        /**
+         * Stops waiting and resolves.
+         */
         const done = () => {
             clearTimeout(timer)
             signal.removeEventListener('abort', done)
@@ -147,13 +150,30 @@ export const runDaemon = async (options: DaemonOptions): Promise<void> => {
             watchFailed: false
         }
     ]))
+    /**
+     * Retrieves the state of given pair.
+     * @param pair - Pair to get the state for.
+     * @returns State of the pair.
+     */
     const getState = (pair: ResolvedPair) => states.get(pair.name) as PairState
 
     // Interrupts waiting when something changed.
     let wakeUp = new AbortController()
 
+    /**
+     * Extracts a message from given error.
+     * @param error - Error to describe.
+     * @returns Error message.
+     */
     const getMessage = (error: unknown) =>
         error instanceof Error ? error.message : String(error)
+    /**
+     * Determines when given pair should be synchronized next: at its
+     * interval or after a quiet period following changes, but not later than
+     * the maximal change delay.
+     * @param state - State of the pair.
+     * @returns Timestamp of the next synchronization in milliseconds.
+     */
     const getSynchronizationDueAt = (state: PairState): number =>
         state.changedAt === undefined ?
             state.dueAt :
@@ -165,6 +185,13 @@ export const runDaemon = async (options: DaemonOptions): Promise<void> => {
             )
 
     // NOTE: Any doubt (including a failing check) leads to a run.
+    /**
+     * Checks whether given pair is synchronized already despite given
+     * changes.
+     * @param pair - Pair to check.
+     * @param changes - Changes not synchronized yet.
+     * @returns Promise resolving to true if no run is needed.
+     */
     const isAlreadySynchronized = async (
         pair: ResolvedPair, changes: Array<Change>
     ): Promise<boolean> => {
@@ -178,6 +205,12 @@ export const runDaemon = async (options: DaemonOptions): Promise<void> => {
         }
     }
 
+    /**
+     * Stops watching given pair after a watcher error, logs it and schedules
+     * a restart.
+     * @param pair - Pair to stop watching.
+     * @param error - Error of the watcher.
+     */
     const stopWatching = (pair: ResolvedPair, error: unknown) => {
         const state = getState(pair)
         // NOTE: Both sides may report the same problem.
@@ -195,6 +228,11 @@ export const runDaemon = async (options: DaemonOptions): Promise<void> => {
         )
         wakeUp.abort()
     }
+    /**
+     * Starts watching given pair and records reported changes, schedules a
+     * retry if watching fails.
+     * @param pair - Pair to watch.
+     */
     const startWatching = (pair: ResolvedPair) => {
         const state = getState(pair)
         try {
@@ -245,6 +283,10 @@ export const runDaemon = async (options: DaemonOptions): Promise<void> => {
     )
 
     // NOTE: A function to not let the compiler narrow the flag once.
+    /**
+     * Checks whether the daemon was asked to stop.
+     * @returns True if the signal aborted.
+     */
     const isStopped = () => signal.aborted
 
     try {

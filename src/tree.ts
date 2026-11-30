@@ -158,6 +158,13 @@ export const transformTree = async (
         directories: 0, files: 0, skipped: [], symbolicLinks: 0
     }
 
+    /**
+     * Recursively transforms the entries of given source directory into
+     * the mirrored target directory, counting handled entries and recording
+     * skipped ones.
+     * @param sourceDirectory - Directory to walk.
+     * @returns Promise resolving when the directory has been processed.
+     */
     const walk = async (sourceDirectory: string): Promise<void> => {
         const targetDirectory = join(
             targetRoot, relative(sourceRoot, sourceDirectory)

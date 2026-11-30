@@ -89,8 +89,18 @@ export interface Keychain {
     store: (name: string, password: string) => Promise<void>
 }
 
+/**
+ * Encodes given password as hex to store it safely.
+ * @param password - Password to encode.
+ * @returns Hex encoded password.
+ */
 const encode = (password: string): string =>
     Buffer.from(password, 'utf-8').toString('hex')
+/**
+ * Decodes a stored hex encoded password and rejects unexpected formats.
+ * @param secret - Stored secret.
+ * @returns Password.
+ */
 const decode = (secret: string): string => {
     const hex = secret.trim()
     if (!/^(?:[0-9a-f]{2})+$/.test(hex))
@@ -98,6 +108,13 @@ const decode = (secret: string): string => {
 
     return Buffer.from(hex, 'hex').toString('utf-8')
 }
+/**
+ * Ensures given command succeeded, throws a keychain error otherwise.
+ * @param result - Result of the command.
+ * @param action - Performed action (for the error message).
+ * @param name - Name of the password (for the error message).
+ * @returns Given result.
+ */
 const check = (
     result: CommandResult, action: string, name: string
 ): CommandResult => {
@@ -157,6 +174,11 @@ export const createMacOSKeychain = (
 export const createLinuxKeychain = (
     run: CommandRunner = runCommand
 ): Keychain => {
+    /**
+     * Creates the secret tool attributes identifying given password.
+     * @param name - Name of the password.
+     * @returns Attribute key value list.
+     */
     const attributes = (name: string) =>
         ['service', APPLICATION_NAME, 'account', name]
 
@@ -201,8 +223,19 @@ export const createWindowsKeychain = (
     configurationDirectory: string = getConfigurationDirectory(),
     run: CommandRunner = runCommand
 ): Keychain => {
+    /**
+     * Determines the path of the protected blob of given password.
+     * @param name - Name of the password.
+     * @returns Path of the blob.
+     */
     const getPath = (name: string) =>
         join(configurationDirectory, 'credentials', `${name}.dpapi`)
+    /**
+     * Runs given script via PowerShell with given standard input.
+     * @param script - Script to run.
+     * @param input - Line to pass to standard input.
+     * @returns Promise resolving to the command result.
+     */
     const powerShell = (script: string, input: string) =>
         run(
             'powershell.exe',

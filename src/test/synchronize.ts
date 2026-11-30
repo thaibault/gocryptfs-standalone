@@ -68,29 +68,62 @@ let key: Buffer = Buffer.alloc(0)
 // Increasing modification times make every write detectable.
 let time = 1_700_000_000
 
+/**
+ * Writes given content with a newer modification time than before.
+ * @param path - File to write.
+ * @param content - Content to write.
+ * @returns Promise resolving when written.
+ */
 const write = async (path: string, content: string) => {
     await mkdir(dirname(path), {recursive: true})
     await writeFile(path, content)
     time += 10
     await utimes(path, time, time)
 }
+/**
+ * Writes given content into the plaintext directory.
+ * @param path - Relative path to write.
+ * @param content - Content to write.
+ * @returns Promise resolving when written.
+ */
 const writePlain = (path: string, content: string) =>
     write(join(plain, path), content)
 // Simulates a change made by another machine in the synchronized vault.
+/**
+ * Encrypts given content into the vault.
+ * @param path - Relative path to write.
+ * @param content - Content to write.
+ * @returns Promise resolving when written.
+ */
 const writeCipher = async (path: string, content: string) => {
     const source = join(root, 'source')
     await write(source, content)
     await mkdir(dirname(join(vault, path)), {recursive: true})
     await transformFile(encryptFileContent, key, source, join(vault, path))
 }
+/**
+ * Decrypts a file of the vault.
+ * @param path - Relative path to read.
+ * @returns Promise resolving to the decrypted content.
+ */
 const readCipher = async (path: string): Promise<string> => {
     const target = join(root, 'target')
     await transformFile(decryptFileContent, key, join(vault, path), target)
 
     return readFile(target, {encoding: 'utf-8'})
 }
+/**
+ * Reads a file of the plaintext directory.
+ * @param path - Relative path to read.
+ * @returns Promise resolving to the content.
+ */
 const readPlain = (path: string) =>
     readFile(join(plain, path), {encoding: 'utf-8'})
+/**
+ * Checks whether given path exists (without following links).
+ * @param path - Path to check.
+ * @returns Promise resolving to true if the path exists.
+ */
 const exists = async (path: string) => {
     try {
         await lstat(path)
@@ -101,6 +134,13 @@ const exists = async (path: string) => {
     }
 }
 
+/**
+ * Synchronizes the test pair and expects no failures.
+ * @param dryRun - Indicates whether to only plan the actions.
+ * @param excludes - Exclude patterns.
+ * @returns Promise resolving to the reported actions without bookkeeping
+ * ones.
+ */
 const sync = async (dryRun = false, excludes: Array<string> = []) => {
     const actions: Array<Action> = []
     const result = await synchronize({
@@ -120,6 +160,14 @@ const sync = async (dryRun = false, excludes: Array<string> = []) => {
     return actions.filter(({type}) => !['forget', 'record'].includes(type))
 }
 
+/**
+ * Synchronizes the test pair with given options.
+ * @param options - Mass deletion options.
+ * @param options.allowMassDeletion - Allows mass deletions.
+ * @param options.maximalDeletionPercentage - Maximal share of deleted
+ * entries.
+ * @returns Promise resolving to the synchronization result.
+ */
 const syncWith = (options: {
     allowMassDeletion?: boolean, maximalDeletionPercentage?: number
 }) => synchronize({
@@ -131,6 +179,13 @@ const syncWith = (options: {
     vaultPath: vault,
     ...options
 })
+/**
+ * Synchronizes the test pair and expects no failures.
+ * @param seal - Indicates whether to seal the pair afterwards.
+ * @param excludes - Exclude patterns.
+ * @returns Promise resolving to the synchronization result and the
+ * reported actions without bookkeeping ones.
+ */
 const syncWithResult = async (
     seal = false, excludes: Array<string> = []
 ): Promise<SynchronizationResult & {changes: Array<Action>}> => {
@@ -154,9 +209,18 @@ const syncWithResult = async (
 
     return {...result, changes}
 }
+/**
+ * Loads the state of the test pair.
+ * @returns Promise resolving to the state.
+ */
 const getState = async () => (await loadState(
     getPairDirectory(plain, vault, configurationDirectory), plain, vault
 )).state
+/**
+ * Modifies and saves the state of the test pair.
+ * @param change - Modifies given state in place.
+ * @returns Promise resolving when saved.
+ */
 const setState = async (
     change: (state: Awaited<ReturnType<typeof getState>>) => void
 ) => {
@@ -361,6 +425,11 @@ describe('synchronize', () => {
             .toStrictEqual(false)
     })
     test('isSynchronized only accepts our own changes', async () => {
+        /**
+         * Checks whether given changes are synchronized already.
+         * @param changes - Changes to check.
+         * @returns Promise resolving to true if they are.
+         */
         const check = (...changes: Array<Change>) => isSynchronized(
             {configurationDirectory, plainPath: plain, vaultPath: vault},
             changes
@@ -577,6 +646,11 @@ describe('synchronize', () => {
         ])
     })
     test('deleting most entries missing in the vault is refused', async () => {
+        /**
+         * Creates a file name for given index.
+         * @param index - Index of the file.
+         * @returns Zero padded file name.
+         */
         const name = (index: number) => `file-${String(index).padStart(2, '0')}`
         for (let index = 0; index < 30; index++)
             await writePlain(name(index), 'x')

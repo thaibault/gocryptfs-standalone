@@ -123,6 +123,9 @@ export const watchPair = (
 ): Watcher => {
     const isExcluded = createExcludeMatcher(pair.excludes)
     const watchers: Array<Watcher> = []
+    /**
+     * Stops all watchers started so far.
+     */
     const close = () => {
         for (const watcher of watchers)
             watcher.close()

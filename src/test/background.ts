@@ -38,6 +38,10 @@ describe('background', () => {
         await rm(temporaryDirectory, {force: true, recursive: true})
     })
 
+    /**
+     * Creates the content keys used throughout these tests.
+     * @returns Content keys by pair name.
+     */
     const contentKeys = () => new Map([
         ['docs', Buffer.from('0102ff', 'hex')]
     ])

@@ -38,6 +38,11 @@ import {
 // endregion
 const KEY = deriveContentKey(Buffer.from(VAULT_FIXTURE_MASTER_KEY, 'hex'))
 
+/**
+ * Lists all entries below given directory.
+ * @param root - Directory to list.
+ * @returns Promise resolving to sorted relative paths.
+ */
 const listTree = async (root: string): Promise<Array<string>> =>
     (await readdir(root, {recursive: true})).map(String).sort()
 

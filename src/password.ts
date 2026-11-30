@@ -108,6 +108,11 @@ export const promptHidden = (question: string): Promise<string> =>
         input.setEncoding('utf-8')
 
         let value = ''
+        /**
+         * Restores the terminal and settles the prompt.
+         * @param error - Error to reject with, resolves the entered value
+         * if not given.
+         */
         const finish = (error?: Error) => {
             input.setRawMode(false)
             input.pause()
@@ -119,6 +124,11 @@ export const promptHidden = (question: string): Promise<string> =>
             else
                 resolve(value)
         }
+        /**
+         * Handles typed characters: enter finishes, Ctrl+C aborts, backspace
+         * removes the last character, anything else gets appended.
+         * @param data - Typed characters.
+         */
         const onData = (data: string) => {
             for (const character of data)
                 if (character === '\r' || character === '\n') {

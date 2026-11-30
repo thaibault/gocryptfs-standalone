@@ -54,6 +54,11 @@ export interface BackgroundOptions {
 export class BackgroundStartError extends Error {
     name = 'BackgroundStartError'
 
+    /**
+     * Creates an error describing a failed background start.
+     * @param message - Error message.
+     * @param exitCode - Exit code of the stopped background copy.
+     */
     constructor(message: string, public exitCode: number) {
         super(message)
     }
