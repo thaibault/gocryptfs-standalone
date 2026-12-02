@@ -195,23 +195,26 @@ describe('configuration', () => {
                 Buffer.from('secret')
             )).toStrictEqual(masterKey)
         })
-        test('loadConfiguration finds a hidden configuration file', async () => {
-            const vaultPath = join(temporaryDirectory, 'hidden-vault')
-            await mkdir(vaultPath)
-            await copyFile(
-                join(VAULT_FIXTURE_PATH, 'gocryptfs.conf'),
-                join(vaultPath, '.gocryptfs.conf')
-            )
+        test(
+            'loadConfiguration finds a hidden configuration file',
+            async () => {
+                const vaultPath = join(temporaryDirectory, 'hidden-vault')
+                await mkdir(vaultPath)
+                await copyFile(
+                    join(VAULT_FIXTURE_PATH, 'gocryptfs.conf'),
+                    join(vaultPath, '.gocryptfs.conf')
+                )
 
-            expect(await unlockMasterKey(
-                await loadConfiguration(vaultPath),
-                Buffer.from(VAULT_FIXTURE_PASSWORD)
-            )).toStrictEqual(Buffer.from(VAULT_FIXTURE_MASTER_KEY, 'hex'))
+                expect(await unlockMasterKey(
+                    await loadConfiguration(vaultPath),
+                    Buffer.from(VAULT_FIXTURE_PASSWORD)
+                )).toStrictEqual(Buffer.from(VAULT_FIXTURE_MASTER_KEY, 'hex'))
 
-            // The visible one takes precedence.
-            await writeFile(join(vaultPath, 'gocryptfs.conf'), '{}')
-            await expect(loadConfiguration(vaultPath)).rejects.toThrow()
-        })
+                // The visible one takes precedence.
+                await writeFile(join(vaultPath, 'gocryptfs.conf'), '{}')
+                await expect(loadConfiguration(vaultPath)).rejects.toThrow()
+            }
+        )
         test('formatMasterKey', () => {
             expect(formatMasterKey(
                 Buffer.from(VAULT_FIXTURE_MASTER_KEY, 'hex')

@@ -201,38 +201,43 @@ describe('daemon', () => {
         // Already aborted signals return immediately.
         await sleep(10000, controller.signal)
     })
-    test('runDaemon synchronizes in intervals and survives failures', async () => {
-        const controller = new AbortController()
-        const runs: Array<string> = []
-        const logs: Array<string> = []
+    test(
+        'runDaemon synchronizes in intervals and survives failures',
+        async () => {
+            const controller = new AbortController()
+            const runs: Array<string> = []
+            const logs: Array<string> = []
 
-        await runDaemon({
-            log: (text) => logs.push(text),
-            pairs: [createPair('fast', 20), createPair('slow', 100000)],
-            signal: controller.signal,
-            synchronizePair: (pair) => {
-                runs.push(pair.name)
-                if (runs.length === 2)
-                    return Promise.reject(new Error('Vault not reachable.'))
-                if (runs.length >= 4)
-                    controller.abort()
+            await runDaemon({
+                log: (text) => logs.push(text),
+                pairs: [createPair('fast', 20), createPair('slow', 100000)],
+                signal: controller.signal,
+                synchronizePair: (pair) => {
+                    runs.push(pair.name)
+                    if (runs.length === 2)
+                        return Promise.reject(new Error('Vault not reachable.'))
+                    if (runs.length >= 4)
+                        controller.abort()
 
-                return Promise.resolve(runs.length === 1 ? 'Applied 1 changes.' : null)
-            },
-            // Pairs not to watch are never watched.
-            watchPair: () => {
-                throw new Error('Unexpected watching.')
-            }
-        })
+                    return Promise.resolve(
+                        runs.length === 1 ? 'Applied 1 changes.' : null
+                    )
+                },
+                // Pairs not to watch are never watched.
+                watchPair: () => {
+                    throw new Error('Unexpected watching.')
+                }
+            })
 
-        expect(runs).toStrictEqual(['fast', 'slow', 'fast', 'fast'])
-        expect(logs).toStrictEqual([
-            'Started synchronizing "fast" every 0.02s, "slow" every 100s.',
-            '"fast": Applied 1 changes.',
-            '"slow" failed: Vault not reachable.',
-            'Stopped.'
-        ])
-    })
+            expect(runs).toStrictEqual(['fast', 'slow', 'fast', 'fast'])
+            expect(logs).toStrictEqual([
+                'Started synchronizing "fast" every 0.02s, "slow" every 100s.',
+                '"fast": Applied 1 changes.',
+                '"slow" failed: Vault not reachable.',
+                'Stopped.'
+            ])
+        }
+    )
     test('runDaemon reports refused mass deletions once', async () => {
         const controller = new AbortController()
         const logs: Array<string> = []
@@ -301,7 +306,7 @@ describe('daemon', () => {
          * @param _ - Change to report.
          * @returns Nothing.
          */
-        let onChange = (_: Change) => undefined as void
+        let onChange = (_: Change): void => undefined
         /**
          * Reports a change of the same plaintext file.
          */
@@ -365,7 +370,7 @@ describe('daemon', () => {
          * @param _ - Change to report.
          * @returns Nothing.
          */
-        let onChange = (_: Change) => undefined as void
+        let onChange = (_: Change): void => undefined
 
         await runDaemon({
             isSynchronized: (_, changes) => {
@@ -464,7 +469,7 @@ describe('daemon', () => {
          * @param _ - Error to report.
          * @returns Nothing.
          */
-        let onError = (_: Error) => undefined as void
+        let onError = (_: Error): void => undefined
 
         await runDaemon({
             log: (text) => logs.push(text),

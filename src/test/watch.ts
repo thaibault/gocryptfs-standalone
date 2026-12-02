@@ -63,7 +63,8 @@ describe('watch', () => {
             vault: '/vault',
             watch: true
         }
-        const callbacks = new Map<string, (path: null | string) => void>()
+        const callbacks: Map<string, (path: null | string) => void> =
+            new Map()
         const closed: Array<string> = []
         const errors: Array<Error> = []
         const changes: Array<Change> = []

@@ -134,8 +134,9 @@ describe('content', () => {
         'encryptFileContent round trip with %i bytes',
         async (size) => {
             const plaintext = randomBytes(size)
-            const plainPath = join(temporaryDirectory, `plain-${size}`)
-            const cipherPath = join(temporaryDirectory, `cipher-${size}`)
+            const plainPath = join(temporaryDirectory, `plain-${String(size)}`)
+            const cipherPath =
+                join(temporaryDirectory, `cipher-${String(size)}`)
             await writeFile(plainPath, plaintext)
 
             const ciphertext = await collect(encryptFileContent(KEY, plainPath))

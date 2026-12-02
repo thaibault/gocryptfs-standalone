@@ -158,7 +158,9 @@ describe('settings', () => {
         // Invalid pairs are reported on load already.
         await writeFile(
             join(configurationDirectory, 'configuration.json'),
-            JSON.stringify({pairs: {x: {interval: '1s', plaintext: 'a', vault: 'b'}}})
+            JSON.stringify(
+                {pairs: {x: {interval: '1s', plaintext: 'a', vault: 'b'}}}
+            )
         )
         await expect(loadSettings(configurationDirectory))
             .rejects.toThrow('shorter than the minimum')

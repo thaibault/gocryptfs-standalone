@@ -47,8 +47,9 @@ describe('background', () => {
     ])
 
     test('receiveContentKeys', async () => {
-        expect(await receiveContentKeys(Readable.from(['{"docs":', '"0102ff"}'])))
-            .toStrictEqual(contentKeys())
+        expect(await receiveContentKeys(
+            Readable.from(['{"docs":', '"0102ff"}'])
+        )).toStrictEqual(contentKeys())
     })
     test('startInBackground hands keys over and detaches', async () => {
         const logPath = join(temporaryDirectory, 'nested', 'running.log')
@@ -58,11 +59,14 @@ describe('background', () => {
             let data = ''
             process.stdin.on('data', (chunk) => { data += chunk })
             process.stdin.on('end', () => {
-                require('fs').writeFileSync(${JSON.stringify(resultPath)}, JSON.stringify({
-                    argv: process.argv.slice(1),
-                    keys: JSON.parse(data),
-                    password: process.env.GOCRYPTFS_PASSWORD ?? null
-                }))
+                require('fs').writeFileSync(
+                    ${JSON.stringify(resultPath)},
+                    JSON.stringify({
+                        argv: process.argv.slice(1),
+                        keys: JSON.parse(data),
+                        password: process.env.GOCRYPTFS_PASSWORD ?? null
+                    })
+                )
                 console.error('logged')
                 process.stdout.write(${JSON.stringify(READY_SIGNAL)})
             })

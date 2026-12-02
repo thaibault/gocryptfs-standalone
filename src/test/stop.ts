@@ -115,7 +115,12 @@ describe('stop', () => {
     test('stops a real process', async () => {
         const child = spawn(
             process.execPath,
-            ['-e', 'setInterval(() => {}, 1000)', 'gocryptfs-standalone', 'daemon'],
+            [
+                '-e',
+                'setInterval(() => {}, 1000)',
+                'gocryptfs-standalone',
+                'daemon'
+            ],
             {stdio: 'ignore'}
         )
         const pid = child.pid as number

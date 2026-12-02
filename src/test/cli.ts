@@ -181,7 +181,10 @@ describe('cli', () => {
             initialization.output
         )).toStrictEqual(0)
         expect(initialization.result.logs[1]).toMatch(
-            /Your master key is:\n\n {4}([0-9a-f]{8}-){4}\n {4}([0-9a-f]{8}-){3}[0-9a-f]{8}\n/
+            new RegExp(
+                'Your master key is:\\n\\n {4}([0-9a-f]{8}-){4}\\n' +
+                ' {4}([0-9a-f]{8}-){3}[0-9a-f]{8}\\n'
+            )
         )
 
         const encryption = createOutput()
@@ -312,7 +315,8 @@ describe('cli', () => {
         }
         const serviceCalls: Array<string> = []
         const service: Service = {
-            install: () => Promise.resolve(String(serviceCalls.push('install'))),
+            install: () =>
+                Promise.resolve(String(serviceCalls.push('install'))),
             status: () => Promise.resolve(String(serviceCalls.push('status'))),
             uninstall: () =>
                 Promise.resolve(String(serviceCalls.push('uninstall')))
@@ -378,8 +382,9 @@ describe('cli', () => {
 
             // Wrong passwords are never stored.
             process.env.GOCRYPTFS_PASSWORD = 'wrong'
-            expect((await runWithPairs(['pair', 'add', 'docs', vault, plain])).code)
-                .toStrictEqual(EXIT_CODES.wrongPassword)
+            expect((await runWithPairs(
+                ['pair', 'add', 'docs', vault, plain]
+            )).code).toStrictEqual(EXIT_CODES.wrongPassword)
             expect(passwords.size).toStrictEqual(0)
 
             process.env.GOCRYPTFS_PASSWORD = 'secret'
@@ -537,7 +542,10 @@ describe('cli', () => {
             expect(existsSync(join(plain, 'daemon.log'))).toStrictEqual(false)
             // Unwritable log files fail before synchronizing.
             const unwritableLog = await runWithPairs([
-                'daemon', '--run-in-background', '--log-file', temporaryDirectory
+                'daemon',
+                '--run-in-background',
+                '--log-file',
+                temporaryDirectory
             ])
             expect(unwritableLog.code).toStrictEqual(EXIT_CODES.error)
             expect(unwritableLog.logs).toStrictEqual([])
@@ -618,8 +626,9 @@ describe('cli', () => {
                     'daemon', 'sealed', '--seal-on-stop', '--background-child'
                 ])
 
-                expect((await runWithPairs(['sync', 'sealed', '--seal-on-stop']))
-                    .errors).toStrictEqual([
+                expect((await runWithPairs(
+                    ['sync', 'sealed', '--seal-on-stop']
+                )).errors).toStrictEqual([
                     '"--seal-on-stop" applies to "daemon" and "pair add" only.'
                 ])
             } finally {
@@ -666,7 +675,8 @@ describe('cli', () => {
                 expect((await runWithPairs(
                     ['sync', 'mass', '--allow-mass-delete']
                 )).code).toStrictEqual(0)
-                expect(existsSync(join(massPlain, 'a.txt'))).toStrictEqual(false)
+                expect(existsSync(join(massPlain, 'a.txt')))
+                    .toStrictEqual(false)
 
                 expect((await runWithPairs(
                     ['daemon', 'mass', '--allow-mass-delete']
@@ -726,7 +736,8 @@ describe('cli', () => {
             }
         })
         test('pair with a separate configuration file', async () => {
-            const separateVault = join(temporaryDirectory, 'pair-separate-vault')
+            const separateVault =
+                join(temporaryDirectory, 'pair-separate-vault')
             const configuration = join(temporaryDirectory, 'pair-separate.conf')
             await initializeVault(
                 separateVault, Buffer.from('secret'), 10, configuration
@@ -831,7 +842,10 @@ describe('cli', () => {
              * @returns Path of the lock file.
              */
             const getLockPath = (pairVault: string, pairPlain: string) =>
-                join(getPairDirectory(pairPlain, pairVault), DAEMON_LOCK_FILE_NAME)
+                join(
+                    getPairDirectory(pairPlain, pairVault),
+                    DAEMON_LOCK_FILE_NAME
+                )
             const thirdLock = getLockPath(
                 join(temporaryDirectory, 'stop-third-vault'),
                 join(temporaryDirectory, 'stop-third-plain')
@@ -954,16 +968,25 @@ describe('cli', () => {
             for (const name of ['first', 'second', 'third'])
                 await runWithPairs(['pair', 'remove', name])
         })
-        test('service refuses pairs needing interactive passwords', async () => {
-            expect((await runWithPairs([
-                'pair', 'add', 'interactive', vault, plain, '--password', 'prompt'
-            ])).code).toStrictEqual(0)
+        test(
+            'service refuses pairs needing interactive passwords',
+            async () => {
+                expect((await runWithPairs([
+                    'pair',
+                    'add',
+                    'interactive',
+                    vault,
+                    plain,
+                    '--password',
+                    'prompt'
+                ])).code).toStrictEqual(0)
 
-            const installation = await runWithPairs(['service', 'install'])
-            expect(installation.code).toStrictEqual(EXIT_CODES.usage)
-            expect(installation.errors[0]).toContain('"interactive"')
+                const installation = await runWithPairs(['service', 'install'])
+                expect(installation.code).toStrictEqual(EXIT_CODES.usage)
+                expect(installation.errors[0]).toContain('"interactive"')
 
-            await runWithPairs(['pair', 'remove', 'interactive'])
-        })
+                await runWithPairs(['pair', 'remove', 'interactive'])
+            }
+        )
     })
 })

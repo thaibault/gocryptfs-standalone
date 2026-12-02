@@ -492,44 +492,49 @@ describe('synchronize', () => {
         expect((await readdir(plain)).sort())
             .toStrictEqual(['a.txt', 'cache'])
     })
-    test('sealing removes synchronized plaintext, a run restores it', async () => {
-        await writePlain('a.txt', 'a')
-        await writePlain('dir/b.txt', 'b')
-        await writePlain('dir/nested/c.txt', 'c')
-        await writePlain('note.log', 'excluded')
-        await symlink('a.txt', join(plain, 'link'))
+    test(
+        'sealing removes synchronized plaintext, a run restores it',
+        async () => {
+            await writePlain('a.txt', 'a')
+            await writePlain('dir/b.txt', 'b')
+            await writePlain('dir/nested/c.txt', 'c')
+            await writePlain('note.log', 'excluded')
+            await symlink('a.txt', join(plain, 'link'))
 
-        const sealed = await syncWithResult(true, ['*.log'])
-        expect(sealed.changes).toHaveLength(6)
-        expect(sealed.unsealed).toBeUndefined()
-        expect(sealed.seal).toStrictEqual({
-            kept: [{path: 'note.log', reason: 'Excluded from synchronization.'}],
-            removed: 6
-        })
-        expect(await readdir(plain)).toStrictEqual(['note.log'])
-        expect((await getState()).seal).toStrictEqual('sealed')
+            const sealed = await syncWithResult(true, ['*.log'])
+            expect(sealed.changes).toHaveLength(6)
+            expect(sealed.unsealed).toBeUndefined()
+            expect(sealed.seal).toStrictEqual({
+                kept: [
+                    {path: 'note.log', reason: 'Excluded from synchronization.'}
+                ],
+                removed: 6
+            })
+            expect(await readdir(plain)).toStrictEqual(['note.log'])
+            expect((await getState()).seal).toStrictEqual('sealed')
 
-        // Missing plaintext is restored, nothing gets deleted in the vault.
-        await writeCipher('dir/b.txt', 'remote')
-        const restored = await syncWithResult(false, ['*.log'])
-        expect(restored.unsealed).toStrictEqual(true)
-        expect(restored.changes).toStrictEqual([
-            {type: 'createDirectory', path: 'dir', side: 'plain'},
-            {type: 'createDirectory', path: 'dir/nested', side: 'plain'},
-            {type: 'transfer', path: 'a.txt', from: 'cipher'},
-            {type: 'transfer', path: 'dir/b.txt', from: 'cipher'},
-            {type: 'transfer', path: 'dir/nested/c.txt', from: 'cipher'},
-            {type: 'transfer', path: 'link', from: 'cipher'}
-        ])
-        expect(await readPlain('dir/b.txt')).toStrictEqual('remote')
-        expect(await readPlain('dir/nested/c.txt')).toStrictEqual('c')
-        expect(await readlink(join(plain, 'link'))).toStrictEqual('a.txt')
-        expect(await readPlain('note.log')).toStrictEqual('excluded')
-        expect((await getState()).seal).toBeUndefined()
+            // Missing plaintext is restored, nothing gets deleted in the vault.
+            await writeCipher('dir/b.txt', 'remote')
+            const restored = await syncWithResult(false, ['*.log'])
+            expect(restored.unsealed).toStrictEqual(true)
+            expect(restored.changes).toStrictEqual([
+                {type: 'createDirectory', path: 'dir', side: 'plain'},
+                {type: 'createDirectory', path: 'dir/nested', side: 'plain'},
+                {type: 'transfer', path: 'a.txt', from: 'cipher'},
+                {type: 'transfer', path: 'dir/b.txt', from: 'cipher'},
+                {type: 'transfer', path: 'dir/nested/c.txt', from: 'cipher'},
+                {type: 'transfer', path: 'link', from: 'cipher'}
+            ])
+            expect(await readPlain('dir/b.txt')).toStrictEqual('remote')
+            expect(await readPlain('dir/nested/c.txt')).toStrictEqual('c')
+            expect(await readlink(join(plain, 'link'))).toStrictEqual('a.txt')
+            expect(await readPlain('note.log')).toStrictEqual('excluded')
+            expect((await getState()).seal).toBeUndefined()
 
-        expect((await syncWithResult(false, ['*.log'])).changes)
-            .toStrictEqual([])
-    })
+            expect((await syncWithResult(false, ['*.log'])).changes)
+                .toStrictEqual([])
+        }
+    )
     test('sealing keeps plaintext the vault does not hold', async () => {
         await writePlain('changed.txt', 'one')
         await writePlain('remote.txt', 'one')
@@ -711,28 +716,36 @@ describe('synchronize', () => {
         expect((await getState()).seal).toStrictEqual('sealed')
         expect(await exists(join(vault, 'a.txt'))).toStrictEqual(true)
     })
-    test('states of version 1 are taken over, unknown seals refused', async () => {
-        await writePlain('a.txt', 'a')
-        await sync()
+    test(
+        'states of version 1 are taken over, unknown seals refused',
+        async () => {
+            await writePlain('a.txt', 'a')
+            await sync()
 
-        const path = join(
-            getPairDirectory(plain, vault, configurationDirectory),
-            STATE_FILE_NAME
-        )
-        const state = JSON.parse(await readFile(path, {encoding: 'utf-8'})) as
-            Record<string, unknown>
-        expect(state.version).toStrictEqual(2)
+            const path = join(
+                getPairDirectory(plain, vault, configurationDirectory),
+                STATE_FILE_NAME
+            )
+            const state = JSON.parse(
+                await readFile(path, {encoding: 'utf-8'})
+            ) as Record<string, unknown>
+            expect(state.version).toStrictEqual(2)
 
-        await writeFile(path, JSON.stringify({...state, version: 1}))
-        expect(await loadState(
-            getPairDirectory(plain, vault, configurationDirectory), plain, vault
-        )).toStrictEqual({state: {...state, version: 2}})
+            await writeFile(path, JSON.stringify({...state, version: 1}))
+            expect(await loadState(
+                getPairDirectory(plain, vault, configurationDirectory),
+                plain,
+                vault
+            )).toStrictEqual({state: {...state, version: 2}})
 
-        await writeFile(path, JSON.stringify({...state, seal: 'unknown'}))
-        expect((await loadState(
-            getPairDirectory(plain, vault, configurationDirectory), plain, vault
-        )).warning).toContain('Ignoring unusable synchronization state')
-    })
+            await writeFile(path, JSON.stringify({...state, seal: 'unknown'}))
+            expect((await loadState(
+                getPairDirectory(plain, vault, configurationDirectory),
+                plain,
+                vault
+            )).warning).toContain('Ignoring unusable synchronization state')
+        }
+    )
     test('purgeTrash keeps entries for the configured time', async () => {
         const pairDirectory =
             getPairDirectory(plain, vault, configurationDirectory)

@@ -253,7 +253,12 @@ describe('plan', () => {
                 {'a.txt': encrypted(NEW)},
                 [{type: 'transfer', path: 'a.txt', from: 'cipher'}]
             ],
-            ['deleted on both sides', {}, {}, [{type: 'forget', path: 'a.txt'}]],
+            [
+                'deleted on both sides',
+                {},
+                {},
+                [{type: 'forget', path: 'a.txt'}]
+            ],
             [
                 'changed on both sides, vault newer',
                 {'a.txt': NEW},
@@ -284,7 +289,11 @@ describe('plan', () => {
             expect(plan(
                 {},
                 {d: directory, 'd/e': directory, 'd/e/a': encrypted(OLD)},
-                {d: synced(directory), 'd/e': synced(directory), 'd/e/a': synced(OLD)}
+                {
+                    d: synced(directory),
+                    'd/e': synced(directory),
+                    'd/e/a': synced(OLD)
+                }
             )).toStrictEqual([
                 {type: 'trash', path: 'd/e/a', side: 'cipher'},
                 // Nested directories first.
@@ -307,14 +316,25 @@ describe('plan', () => {
             const cipher = {d: directory, 'd/a': encrypted(OLD)}
             const state = {d: synced(directory), 'd/a': synced(OLD)}
 
-            expect(createPlan(new Map(), new Map(Object.entries(cipher)), state, HOST, DATE, true))
-                .toStrictEqual([
-                    {type: 'createDirectory', path: 'd', side: 'plain'},
-                    {type: 'transfer', path: 'd/a', from: 'cipher'}
-                ])
+            expect(createPlan(
+                new Map(),
+                new Map(Object.entries(cipher)),
+                state,
+                HOST,
+                DATE,
+                true
+            )).toStrictEqual([
+                {type: 'createDirectory', path: 'd', side: 'plain'},
+                {type: 'transfer', path: 'd/a', from: 'cipher'}
+            ])
             // Remaining plaintext follows the usual rules.
             expect(createPlan(
-                new Map([['b', OLD]]), new Map(), {b: synced(OLD)}, HOST, DATE, true
+                new Map([['b', OLD]]),
+                new Map(),
+                {b: synced(OLD)},
+                HOST,
+                DATE,
+                true
             )).toStrictEqual([{type: 'trash', path: 'b', side: 'plain'}])
         })
     })
