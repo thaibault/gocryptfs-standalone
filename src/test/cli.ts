@@ -672,17 +672,52 @@ describe('cli', () => {
                 expect(backgroundStarts)
                     .toHaveLength(backgroundStartCount + 1)
 
+                // Applied by the initial synchronization of the daemon.
+                const allowedInForeground = await runWithPairs([
+                    'daemon', 'mass', '--run-in-background',
+                    '--allow-mass-delete', '--max-delete-percent', '90'
+                ])
+                expect(allowedInForeground.code).toStrictEqual(0)
+                expect(existsSync(join(massPlain, 'a.txt')))
+                    .toStrictEqual(false)
+                // Later runs of the detached copy are guarded again.
+                expect(backgroundStarts.at(-1)?.argv).toStrictEqual([
+                    'daemon', 'mass', '--max-delete-percent', '90',
+                    '--background-child'
+                ])
+
+                await writeFile(join(massPlain, 'b.txt'), 'b')
+                expect((await runWithPairs(['sync', 'mass'])).code)
+                    .toStrictEqual(0)
+                await rm(join(massVault, 'b.txt'))
                 expect((await runWithPairs(
                     ['sync', 'mass', '--allow-mass-delete']
                 )).code).toStrictEqual(0)
-                expect(existsSync(join(massPlain, 'a.txt')))
+                expect(existsSync(join(massPlain, 'b.txt')))
+                    .toStrictEqual(false)
+
+                // Same for a daemon in the foreground.
+                await writeFile(join(massPlain, 'c.txt'), 'c')
+                expect((await runWithPairs(['sync', 'mass'])).code)
+                    .toStrictEqual(0)
+                await rm(join(massVault, 'c.txt'))
+                const controller = new AbortController()
+                setTimeout(() => {
+                    controller.abort()
+                }, 200)
+                expect((await runWithPairs(
+                    ['daemon', 'mass', '--allow-mass-delete', '--no-watch'],
+                    controller.signal
+                )).code).toStrictEqual(0)
+                expect(existsSync(join(massPlain, 'c.txt')))
                     .toStrictEqual(false)
 
                 expect((await runWithPairs(
-                    ['daemon', 'mass', '--allow-mass-delete']
-                )).errors).toStrictEqual(
-                    ['"--allow-mass-delete" applies to "sync" only.']
-                )
+                    ['stop', 'mass', '--allow-mass-delete']
+                )).errors).toStrictEqual([
+                    '"--allow-mass-delete" applies to "sync" and "daemon" ' +
+                    'only.'
+                ])
                 expect((await runWithPairs(
                     ['sync', 'mass', '--max-delete-percent', '101']
                 )).code).toStrictEqual(EXIT_CODES.usage)

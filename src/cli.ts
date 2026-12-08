@@ -155,7 +155,8 @@ Options:
     )}, 100
                                  disables it, an empty vault is always
                                  refused).
-  --allow-mass-delete            Let "sync" apply such deletions once.
+  --allow-mass-delete            Let "sync" or the initial synchronization
+                                 of "daemon" apply such deletions once.
   --trash-days <number>          Days to keep entries "sync" moved into the
                                  trash (default ${String(
         DEFAULT_TRASH_RETENTION_IN_DAYS
@@ -429,9 +430,12 @@ export const run = async (
             throw new UsageError(
                 '"--run-in-background" applies to "daemon" only.'
             )
-        if (values['allow-mass-delete'] && command !== 'sync')
+        if (
+            values['allow-mass-delete'] &&
+            !['daemon', 'sync'].includes(command)
+        )
             throw new UsageError(
-                '"--allow-mass-delete" applies to "sync" only.'
+                '"--allow-mass-delete" applies to "sync" and "daemon" only.'
             )
         if (
             values['seal-on-stop'] !== undefined &&
@@ -576,6 +580,8 @@ export const run = async (
          * @param log - Receives human readable progress lines.
          * @param dryRun - Indicates whether to only plan the actions.
          * @param seal - Indicates whether to seal the pair afterwards.
+         * @param allowMassDeletion - Indicates whether to apply deletions
+         * the mass deletion guard would refuse otherwise.
          * @returns Promise resolving to the number of changes, whether
          * something failed and a summary.
          */
@@ -584,10 +590,11 @@ export const run = async (
             contentKey: Buffer,
             log: (text: string) => void,
             dryRun = false,
-            seal = false
+            seal = false,
+            allowMassDeletion = false
         ) => {
             const result = await synchronize({
-                allowMassDeletion: Boolean(values['allow-mass-delete']),
+                allowMassDeletion,
                 dryRun,
                 excludes: createExcludeMatcher(pair.excludes),
                 key: contentKey,
@@ -833,7 +840,12 @@ export const run = async (
                 )
                 try {
                     const result = await synchronizePair(
-                        pair, contentKey, output.log, dryRun
+                        pair,
+                        contentKey,
+                        output.log,
+                        dryRun,
+                        false,
+                        Boolean(values['allow-mass-delete'])
                     )
                     output.log(result.summary)
                     failed ||= result.failed
@@ -1058,7 +1070,10 @@ export const run = async (
                                     contentKeys.get(pair.name) as Buffer,
                                     (text) => {
                                         output.log(`"${pair.name}": ${text}`)
-                                    }
+                                    },
+                                    false,
+                                    false,
+                                    Boolean(values['allow-mass-delete'])
                                 )
                                 output.log(`"${pair.name}": ${result.summary}`)
                                 if (result.failed && exitCode === 0)
@@ -1171,6 +1186,18 @@ export const run = async (
                 const log = (text: string) => {
                     output.log(`${new Date().toISOString()} ${text}`)
                 }
+                /*
+                    NOTE: "--allow-mass-delete" applies to the initial
+                    synchronization of each pair only (until one completed),
+                    later runs are guarded again. A detached copy (see
+                    "--run-in-background") does not get it since the
+                    foreground process already ran the initial one.
+                */
+                const massDeletionAllowedPairNames = new Set<string>(
+                    values['allow-mass-delete'] ?
+                        pairs.map(({name}) => name) :
+                        []
+                )
                 try {
                     // Lets the foreground process exit (see "background").
                     if (isBackgroundChild)
@@ -1235,8 +1262,12 @@ export const run = async (
                                 contentKeys.get(pair.name) as Buffer,
                                 (text) => {
                                     log(`"${pair.name}": ${text}`)
-                                }
+                                },
+                                false,
+                                false,
+                                massDeletionAllowedPairNames.has(pair.name)
                             )
+                            massDeletionAllowedPairNames.delete(pair.name)
 
                             return result.changes > 0 || result.failed ?
                                 result.summary :
