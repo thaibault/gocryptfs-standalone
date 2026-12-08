@@ -302,9 +302,10 @@ Two guards protect against folders which are only temporarily missing:
 <!--deDE:Zwei Schutzmechanismen sichern gegen nur vorübergehend fehlende Ordner ab:-->
 <!--frFR:Deux protections évitent les dégâts dus à des dossiers absents seulement temporairement:-->
 
-- A completely empty plaintext folder (e.g. an unmounted drive or a RAM disk
-  after a reboot) is restored from the vault instead of deleting everything
-  there.<!--deDE:Ein vollständig leerer Klartextordner (z. B. ein nicht eingehängtes Laufwerk oder eine RAM-Disk nach einem Neustart) wird aus dem Tresor wiederhergestellt, statt dort alles zu löschen.--><!--frFR:Un dossier en clair entièrement vide (par exemple un disque non monté ou un disque RAM après un redémarrage) est restauré depuis le coffre au lieu de tout y supprimer.-->
+- A completely empty plaintext folder (e.g. a RAM disk after a reboot) of a
+  pair sealed on stop ("sealOnStop", "--seal-on-stop") is restored from the
+  vault instead of deleting everything there. Without sealing, emptying the
+  plaintext folder moves the vault's entries into the trash.<!--deDE:Ein vollständig leerer Klartextordner (z. B. eine RAM-Disk nach einem Neustart) eines beim Stoppen versiegelten Paares ("sealOnStop", "--seal-on-stop") wird aus dem Tresor wiederhergestellt, statt dort alles zu löschen. Ohne Versiegeln verschiebt das Leeren des Klartextordners die Einträge des Tresors in den Papierkorb.--><!--frFR:Un dossier en clair entièrement vide (par exemple un disque RAM après un redémarrage) d'une paire scellée à l'arrêt ("sealOnStop", "--seal-on-stop") est restauré depuis le coffre au lieu de tout y supprimer. Sans scellement, vider le dossier en clair déplace les entrées du coffre dans la corbeille.-->
 - A run is refused without changing anything (exit code 5) if the vault is
   empty although entries were synchronized before, or if more than 10 entries
   and more than 60% ("maxDeletePercent", "--max-delete-percent", 100

@@ -596,7 +596,7 @@ describe('synchronize', () => {
             [{type: 'trash', path: 'removed.txt', side: 'cipher'}]
         )
     })
-    test('a lost plaintext directory is restored, not deleted', async () => {
+    test('an emptied plaintext directory is deleted in the vault', async () => {
         await writePlain('a.txt', 'a')
         await writePlain('dir/b.txt', 'b')
         await sync()
@@ -608,6 +608,29 @@ describe('synchronize', () => {
             host: 'host',
             key,
             plainPath: plain,
+            vaultPath: vault
+        })
+        expect(result.warning).toBeUndefined()
+        expect(result.actions.map(({type}) => type).sort()).toStrictEqual(
+            ['removeDirectory', 'trash', 'trash']
+        )
+        expect((await readdir(vault)).filter((name) =>
+            ['a.txt', 'dir'].includes(name)
+        )).toStrictEqual([])
+    })
+    test('a lost plaintext directory is restored if requested', async () => {
+        await writePlain('a.txt', 'a')
+        await writePlain('dir/b.txt', 'b')
+        await sync()
+
+        await rm(plain, {force: true, recursive: true})
+        const result = await synchronize({
+            configurationDirectory,
+            date: DATE,
+            host: 'host',
+            key,
+            plainPath: plain,
+            restoreEmptyPlaintext: true,
             vaultPath: vault
         })
         expect(result.warning).toStrictEqual(

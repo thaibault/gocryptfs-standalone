@@ -605,6 +605,8 @@ export const run = async (
                         log(description)
                 },
                 plainPath: pair.plaintext,
+                // NOTE: Plaintext of such pairs is expected to vanish.
+                restoreEmptyPlaintext: pair.sealOnStop,
                 seal,
                 trashRetentionInDays: pair.trashDays,
                 vaultPath: pair.vault

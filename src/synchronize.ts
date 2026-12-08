@@ -77,6 +77,12 @@ export interface SynchronizationOptions {
     onAction?: (action: Action) => void
     plainPath: string
     /*
+        Restores a completely empty plaintext directory from the vault
+        instead of deleting everything there (e.g. a RAM disk after a reboot
+        of a pair sealed on stop).
+    */
+    restoreEmptyPlaintext?: boolean
+    /*
         Removes the plaintext directory's content after synchronizing (see
         "seal"), the next synchronization restores it.
     */
@@ -450,8 +456,10 @@ export const getMassDeletionReason = (
 /**
  * Synchronizes a plaintext directory with a vault in both directions.
  * Missing plaintext entries of a sealed pair (see "seal" option) get restored
- * instead of being deleted in the vault. Refuses to delete large parts of the
- * plaintext directory missing in the vault (see "getMassDeletionReason").
+ * instead of being deleted in the vault, as well as an empty plaintext
+ * directory (see "restoreEmptyPlaintext" option). Refuses to delete large
+ * parts of the plaintext directory missing in the vault (see
+ * "getMassDeletionReason").
  * @param options - Pair, key and behavior.
  * @returns Planned (or applied) actions and failures.
  */
@@ -467,6 +475,7 @@ export const synchronize = async (
         onAction = () => {
             // Nothing to report by default.
         },
+        restoreEmptyPlaintext = false,
         seal = false,
         trashRetentionInDays = DEFAULT_TRASH_RETENTION_IN_DAYS
     } = options
@@ -512,12 +521,13 @@ export const synchronize = async (
                 )
 
         /*
-            NOTE: An empty plaintext directory most likely got lost (e.g. a
-            RAM disk after a reboot or an unmounted drive) and is restored
-            like a sealed one instead of deleting the whole vault.
+            NOTE: If requested an empty plaintext directory is considered lost
+            (e.g. a RAM disk after a reboot) and is restored like a sealed one
+            instead of deleting the whole vault.
         */
         let emptyPlaintextWarning: string | undefined
         if (
+            restoreEmptyPlaintext &&
             state.seal === undefined &&
             snapshots.plain.size === 0 &&
             Object.keys(state.entries).length > 0
