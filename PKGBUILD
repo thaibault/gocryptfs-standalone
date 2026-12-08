@@ -23,7 +23,7 @@ optdepends=(
 )
 # NOTE: The published package contains the bundled command line interface.
 source=("https://registry.npmjs.org/gocryptfs-standalone/-/gocryptfs-standalone-${pkgver}.tgz")
-sha256sums=('13ea538cb31cf8524a84dadf445997a33816da383c286e48e4caf9be9087c44e')
+sha256sums=('2b6e81b3b69f78003bbc188a6eca591f3d7350d53220c55ed6ead772dc38f17d')
 copy_to_aur=true
 
 package() {
