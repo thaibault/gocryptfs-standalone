@@ -680,10 +680,10 @@ describe('cli', () => {
                 expect(allowedInForeground.code).toStrictEqual(0)
                 expect(existsSync(join(massPlain, 'a.txt')))
                     .toStrictEqual(false)
-                // Later runs of the detached copy are guarded again.
+                // The detached copy applies them as well.
                 expect(backgroundStarts.at(-1)?.argv).toStrictEqual([
-                    'daemon', 'mass', '--max-delete-percent', '90',
-                    '--background-child'
+                    'daemon', 'mass', '--allow-mass-delete',
+                    '--max-delete-percent', '90', '--background-child'
                 ])
 
                 await writeFile(join(massPlain, 'b.txt'), 'b')

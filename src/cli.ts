@@ -155,8 +155,8 @@ Options:
     )}, 100
                                  disables it, an empty vault is always
                                  refused).
-  --allow-mass-delete            Let "sync" or the initial synchronization
-                                 of "daemon" apply such deletions once.
+  --allow-mass-delete            Let "sync" apply such deletions once or
+                                 "daemon" in all its synchronizations.
   --trash-days <number>          Days to keep entries "sync" moved into the
                                  trash (default ${String(
         DEFAULT_TRASH_RETENTION_IN_DAYS
@@ -1106,6 +1106,9 @@ export const run = async (
                                 ...(values.exclude ?? []).flatMap((pattern) =>
                                     ['--exclude', pattern]
                                 ),
+                                ...(values['allow-mass-delete'] ?
+                                    ['--allow-mass-delete'] :
+                                    []),
                                 ...(trashDays === undefined ?
                                     [] :
                                     ['--trash-days', trashDays]),
@@ -1186,18 +1189,6 @@ export const run = async (
                 const log = (text: string) => {
                     output.log(`${new Date().toISOString()} ${text}`)
                 }
-                /*
-                    NOTE: "--allow-mass-delete" applies to the initial
-                    synchronization of each pair only (until one completed),
-                    later runs are guarded again. A detached copy (see
-                    "--run-in-background") does not get it since the
-                    foreground process already ran the initial one.
-                */
-                const massDeletionAllowedPairNames = new Set<string>(
-                    values['allow-mass-delete'] ?
-                        pairs.map(({name}) => name) :
-                        []
-                )
                 try {
                     // Lets the foreground process exit (see "background").
                     if (isBackgroundChild)
@@ -1265,9 +1256,8 @@ export const run = async (
                                 },
                                 false,
                                 false,
-                                massDeletionAllowedPairNames.has(pair.name)
+                                Boolean(values['allow-mass-delete'])
                             )
-                            massDeletionAllowedPairNames.delete(pair.name)
 
                             return result.changes > 0 || result.failed ?
                                 result.summary :
