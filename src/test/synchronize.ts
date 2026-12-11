@@ -739,6 +739,28 @@ describe('synchronize', () => {
         expect((await getState()).seal).toStrictEqual('sealed')
         expect(await exists(join(vault, 'a.txt'))).toStrictEqual(true)
     })
+    test('failed actions are not recorded and retried', async () => {
+        await writePlain('a.txt', 'one')
+        await sync()
+        const synchronizedEntry = (await getState()).entries['a.txt']
+
+        // E.g. a vault file the cloud has not completely synchronized yet.
+        await writeFile(join(vault, 'a.txt'), 'partial')
+        expect((await syncWith({})).failed).toHaveLength(1)
+        expect((await getState()).entries['a.txt'])
+            .toStrictEqual(synchronizedEntry)
+
+        // Still failing instead of being treated as synchronized.
+        expect((await syncWith({})).failed).toHaveLength(1)
+        expect(await readPlain('a.txt')).toStrictEqual('one')
+
+        // Applied as soon as the vault file is complete.
+        await writeCipher('a.txt', 'two')
+        expect(await sync()).toStrictEqual(
+            [{type: 'transfer', path: 'a.txt', from: 'cipher'}]
+        )
+        expect(await readPlain('a.txt')).toStrictEqual('two')
+    })
     test(
         'states of version 1 are taken over, unknown seals refused',
         async () => {

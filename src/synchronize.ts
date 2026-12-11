@@ -748,6 +748,13 @@ export const synchronize = async (
         }
 
         const touched = new Set<string>()
+        /*
+            NOTE: Paths of failed actions keep their old state, so they still
+            differ from it and are retried next time. Recording their current
+            snapshots would treat them as synchronized (and e.g. never bring
+            a plaintext edit into the vault).
+        */
+        const failed = new Set<string>()
         for (const [index, plannedAction] of actions.entries()) {
             let action = plannedAction
             try {
@@ -779,6 +786,10 @@ export const synchronize = async (
                         error.message :
                         String(error)
                 })
+
+                failed.add(action.path)
+                if ('conflictPath' in action)
+                    failed.add(action.conflictPath)
             }
 
             for (const path of [
@@ -794,7 +805,8 @@ export const synchronize = async (
         }
 
         for (const path of touched)
-            await refresh(path)
+            if (!failed.has(path))
+                await refresh(path)
 
         /*
             NOTE: Failed restores keep the seal, so their missing plaintext
