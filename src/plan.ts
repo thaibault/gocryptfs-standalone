@@ -260,6 +260,31 @@ export const createPlan = (
     for (const path of Object.keys(state))
         paths.add(path)
 
+    /*
+        NOTE: Entries below a path whose type differs on both sides are left
+        out as well: Below a plaintext symbolic link (or file) where the vault
+        holds a directory, transfers would write outside the plaintext
+        directory (or fail) and known entries would look deleted.
+    */
+    const typeMismatches = new Set<string>()
+    /**
+     * Finds the closest parent of given path whose type differs on both
+     * sides.
+     * @param path - Relative posix path.
+     * @returns Parent path or undefined if there is none.
+     */
+    const findTypeMismatchParent = (path: string): string | undefined => {
+        for (
+            let current = posix.dirname(path);
+            current !== '.';
+            current = posix.dirname(current)
+        )
+            if (typeMismatches.has(current))
+                return current
+
+        return undefined
+    }
+
     for (const path of [...paths].sort()) {
         const plainSnapshot = plain.get(path)
         const cipherSnapshot = cipher.get(path)
@@ -268,11 +293,25 @@ export const createPlan = (
                 state[path] :
                 undefined
 
+        const typeMismatchParent = findTypeMismatchParent(path)
+        if (typeMismatchParent !== undefined) {
+            typeMismatches.add(path)
+            actions.push({
+                type: 'skip',
+                path,
+                reason: `Type of parent "${typeMismatchParent}" differs ` +
+                    'between plaintext directory and vault.'
+            })
+
+            continue
+        }
+
         if (
             plainSnapshot &&
             cipherSnapshot &&
             plainSnapshot.type !== cipherSnapshot.type
         ) {
+            typeMismatches.add(path)
             actions.push({
                 type: 'skip',
                 path,

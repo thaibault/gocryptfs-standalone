@@ -569,6 +569,61 @@ describe('synchronize', () => {
         expect((await readdir(plain)).sort())
             .toStrictEqual(['changed.txt', 'new', 'remote.txt'])
     })
+    test('removing plaintext keeps excluded entries', async () => {
+        await writePlain('a.txt', 'a')
+        await writePlain('cache/big.bin', 'big')
+        await writePlain('note.log', 'log')
+        await sync()
+
+        // E.g. excluded after having been synchronized.
+        expect(await removePlaintext(
+            {cipher: vault, plain},
+            (await getState()).entries,
+            createExcludeMatcher(['*.log', 'cache/'])
+        )).toStrictEqual({
+            kept: [
+                {
+                    path: 'cache/big.bin',
+                    reason: 'Excluded from synchronization.'
+                },
+                {path: 'note.log', reason: 'Excluded from synchronization.'}
+            ],
+            removed: 1
+        })
+        expect((await readdir(plain)).sort())
+            .toStrictEqual(['cache', 'note.log'])
+        expect(await readPlain('cache/big.bin')).toStrictEqual('big')
+    })
+    test('nothing is done through a plaintext symbolic link', async () => {
+        await writePlain('docs/a.txt', 'a')
+        await sync()
+
+        // The plaintext directory gets replaced by a link to elsewhere.
+        const outside = join(root, 'outside')
+        await mkdir(outside)
+        await rm(join(plain, 'docs'), {recursive: true})
+        await symlink(outside, join(plain, 'docs'))
+        await writeCipher('docs/b.txt', 'b')
+
+        const result = await syncWith({})
+        expect(result.failed).toStrictEqual([])
+        expect(result.actions).toStrictEqual([
+            {
+                type: 'skip',
+                path: 'docs',
+                reason: 'Type differs: symbolicLink in plaintext ' +
+                    'directory, directory in vault.'
+            },
+            ...['docs/a.txt', 'docs/b.txt'].map((path) => ({
+                type: 'skip',
+                path,
+                reason: 'Type of parent "docs" differs between plaintext ' +
+                    'directory and vault.'
+            }))
+        ])
+        expect(await readdir(outside)).toStrictEqual([])
+        expect(await readCipher('docs/a.txt')).toStrictEqual('a')
+    })
     test('an interrupted seal restores instead of deleting', async () => {
         await writePlain('removed.txt', 'removed')
         await writePlain('kept.txt', 'kept')

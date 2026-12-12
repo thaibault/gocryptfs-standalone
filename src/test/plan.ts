@@ -175,6 +175,25 @@ describe('plan', () => {
                     reason: 'Type differs: directory in plaintext ' +
                         'directory, file in vault.'
                 }]
+            ],
+            [
+                'entries below different types',
+                {docs: link('/elsewhere')},
+                {docs: directory, 'docs/a': encrypted(OLD)},
+                [
+                    {
+                        type: 'skip',
+                        path: 'docs',
+                        reason: 'Type differs: symbolicLink in plaintext ' +
+                            'directory, directory in vault.'
+                    },
+                    {
+                        type: 'skip',
+                        path: 'docs/a',
+                        reason: 'Type of parent "docs" differs between ' +
+                            'plaintext directory and vault.'
+                    }
+                ]
             ]
         ])('%s', (_, plain, cipher, expected) => {
             expect(plan(plain, cipher)).toStrictEqual(expected)

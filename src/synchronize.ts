@@ -335,6 +335,27 @@ export const removePlaintext = async (
         join(roots[side], ...path.split('/'))
     const kept = new Map<string, string>()
     let removed = 0
+    /**
+     * Checks whether given path or one of its parents is excluded, since
+     * excluded entries are never restored from the vault.
+     * @param path - Relative posix path.
+     * @param isDirectory - Indicates whether the path is a directory.
+     * @returns Indicates exclusion.
+     */
+    const isExcludedOrInside = (path: string, isDirectory: boolean) => {
+        if (isExcluded(path, isDirectory))
+            return true
+
+        for (
+            let current = posix.dirname(path);
+            current !== '.';
+            current = posix.dirname(current)
+        )
+            if (isExcluded(current, true))
+                return true
+
+        return false
+    }
 
     // NOTE: Reverse order visits nested entries before their parents.
     const paths = Object.keys(entries).sort().reverse()
@@ -342,6 +363,12 @@ export const removePlaintext = async (
         const entry = entries[path]
         if (entry.plain.type === 'directory')
             continue
+
+        if (isExcludedOrInside(path, false)) {
+            kept.set(path, 'Excluded from synchronization.')
+
+            continue
+        }
 
         try {
             const current = await getSnapshot(getPath('plain', path))
@@ -375,7 +402,10 @@ export const removePlaintext = async (
     }
 
     for (const path of paths)
-        if (entries[path].plain.type === 'directory')
+        if (
+            entries[path].plain.type === 'directory' &&
+            !isExcludedOrInside(path, true)
+        )
             try {
                 await rmdir(getPath('plain', path))
                 removed += 1
@@ -641,6 +671,34 @@ export const synchronize = async (
         const getPath = (side: Side, path: string) =>
             join(roots[side], ...path.split('/'))
         /**
+         * Throws if a parent of given entry is no real directory, like a
+         * symbolic link, since acting on it would reach outside the side's
+         * directory. Missing parents are fine, they get created.
+         * @param side - Side of the entry.
+         * @param path - Relative posix path of the entry.
+         */
+        const assertRealParents = async (side: Side, path: string) => {
+            const parents: Array<string> = []
+            for (
+                let current = posix.dirname(path);
+                current !== '.';
+                current = posix.dirname(current)
+            )
+                parents.unshift(current)
+
+            for (const parent of parents) {
+                const snapshot = await getSnapshot(getPath(side, parent))
+                if (snapshot === undefined)
+                    return
+                if (snapshot.type !== 'directory')
+                    throw new Error(
+                        `Parent "${parent}" is a ${snapshot.type} in ` +
+                        `${side === 'plain' ? 'plaintext' : 'vault'}, not ` +
+                        'a directory.'
+                    )
+            }
+        }
+        /**
          * Throws if the entry differs from the expected snapshot.
          * @param side - Side of the entry.
          * @param path - Relative posix path of the entry.
@@ -703,6 +761,8 @@ export const synchronize = async (
             const to = getOtherSide(from)
             const sourcePath = getPath(from, path)
             const targetPath = getPath(to, path)
+            await assertRealParents(from, path)
+            await assertRealParents(to, path)
             await mkdir(dirname(targetPath), {recursive: true})
 
             if (expectedSource?.type === 'symbolicLink') {
@@ -744,6 +804,7 @@ export const synchronize = async (
             const winner = getOtherSide(loser)
             const loserSnapshot = snapshots[loser].get(path)
 
+            await assertRealParents(loser, path)
             await assertUnchanged(loser, path, loserSnapshot)
             await rename(getPath(loser, path), getPath(loser, conflictPath))
             remember(path, loser, undefined)
@@ -774,6 +835,7 @@ export const synchronize = async (
                 )
                 break
             case 'createDirectory':
+                await assertRealParents(action.side, action.path)
                 await mkdir(
                     getPath(action.side, action.path), {recursive: true}
                 )
@@ -784,6 +846,7 @@ export const synchronize = async (
                 )
                 break
             case 'trash':
+                await assertRealParents(action.side, action.path)
                 await assertUnchanged(
                     action.side,
                     action.path,
@@ -799,6 +862,7 @@ export const synchronize = async (
                 remember(action.path, action.side, undefined)
                 break
             case 'removeDirectory':
+                await assertRealParents(action.side, action.path)
                 try {
                     await rmdir(getPath(action.side, action.path))
                 } catch (error) {
