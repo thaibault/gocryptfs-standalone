@@ -2,10 +2,9 @@ name: Standalone executables
 run-name: Standalone executables
 
 on:
-  # NOTE: Runs on branch or tag creation.
+  # NOTE: Runs on creation of the "main" branch. "create" events support no
+  # branch filters, so each job checks the created reference itself.
   create:
-    branches:
-      - main
   # Runs when a new version was prepared.
   repository_dispatch:
     types:
@@ -19,6 +18,7 @@ on:
 
 jobs:
   bundle:
+    if: github.event_name != 'create' || github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     container: node:lts
     steps:
