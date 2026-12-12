@@ -14,6 +14,7 @@
     endregion
 */
 // region imports
+import {utimesSync, writeFileSync} from 'fs'
 import {
     chmod,
     lstat,
@@ -596,24 +597,87 @@ describe('synchronize', () => {
             [{type: 'trash', path: 'removed.txt', side: 'cipher'}]
         )
     })
-    test('an emptied plaintext directory is deleted in the vault', async () => {
+    test('changes made during a run are synchronized next time', async () => {
         await writePlain('a.txt', 'a')
-        await writePlain('dir/b.txt', 'b')
-        await sync()
+        await writeCipher('b.txt', 'b')
 
-        await rm(plain, {force: true, recursive: true})
+        // Edits already transferred entries while the run continues.
         const result = await synchronize({
             configurationDirectory,
             date: DATE,
             host: 'host',
             key,
+            onAction: (action) => {
+                if (action.path === 'b.txt') {
+                    writeFileSync(join(plain, 'a.txt'), 'edited')
+                    time += 10
+                    utimesSync(join(plain, 'a.txt'), time, time)
+                }
+            },
             plainPath: plain,
             vaultPath: vault
         })
+        expect(result.failed).toStrictEqual([])
+        expect(await readCipher('a.txt')).toStrictEqual('a')
+
+        expect(await isSynchronized(
+            {configurationDirectory, plainPath: plain, vaultPath: vault},
+            [{path: 'a.txt', side: 'plain'}]
+        )).toStrictEqual(false)
+        expect(await sync()).toStrictEqual(
+            [{type: 'transfer', path: 'a.txt', from: 'plain'}]
+        )
+        expect(await readCipher('a.txt')).toStrictEqual('edited')
+    })
+    test('a missing plaintext directory is refused', async () => {
+        await writePlain('a.txt', 'a')
+        await writePlain('dir/b.txt', 'b')
+        await sync()
+        const stateBefore = await getState()
+
+        // E.g. a drive which is not mounted.
+        await rm(plain, {force: true, recursive: true})
+        await expect(syncWith({maximalDeletionPercentage: 100})).rejects
+            .toThrow(new MassDeletionError(
+                `The plaintext directory "${plain}" does not exist ` +
+                'although 3 entries were synchronized before, nothing was ' +
+                'changed (drive not mounted?). Synchronize with ' +
+                '"--allow-mass-delete" if this is intended.'
+            ))
+        expect(await exists(plain)).toStrictEqual(false)
+        expect(await readCipher('dir/b.txt')).toStrictEqual('b')
+        expect(await getState()).toStrictEqual(stateBefore)
+    })
+    test('an emptied plaintext directory is refused', async () => {
+        await writePlain('a.txt', 'a')
+        await writePlain('dir/b.txt', 'b')
+        await sync()
+        const stateBefore = await getState()
+
+        await rm(join(plain, 'a.txt'))
+        await rm(join(plain, 'dir'), {recursive: true})
+        await expect(syncWith({maximalDeletionPercentage: 100})).rejects
+            .toThrow(new MassDeletionError(
+                'The plaintext directory is empty although 3 entries were ' +
+                'synchronized before, nothing was changed (drive not ' +
+                'mounted or directory recreated?). Synchronize with ' +
+                '"--allow-mass-delete" if this is intended.'
+            ))
+        expect(await readCipher('dir/b.txt')).toStrictEqual('b')
+        expect(await getState()).toStrictEqual(stateBefore)
+    })
+    test('emptied plaintext is deleted in the vault if allowed', async () => {
+        await writePlain('a.txt', 'a')
+        await writePlain('dir/b.txt', 'b')
+        await sync()
+
+        await rm(plain, {force: true, recursive: true})
+        const result = await syncWith({allowMassDeletion: true})
         expect(result.warning).toBeUndefined()
         expect(result.actions.map(({type}) => type).sort()).toStrictEqual(
             ['removeDirectory', 'trash', 'trash']
         )
+        expect(await exists(plain)).toStrictEqual(true)
         expect((await readdir(vault)).filter((name) =>
             ['a.txt', 'dir'].includes(name)
         )).toStrictEqual([])

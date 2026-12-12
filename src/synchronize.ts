@@ -290,8 +290,9 @@ export const isSynchronized = async (
             return false
 
         /*
-            NOTE: Synchronizing refreshes the state of all touched entries
-            from disk, so only foreign changes differ from it.
+            NOTE: Synchronizing records the versions it synchronized, so only
+            foreign changes (including ones made during a run) differ from
+            it.
         */
         const entry: StateEntry | undefined =
             Object.prototype.hasOwnProperty.call(state.entries, path) ?
@@ -416,30 +417,52 @@ export const removePlaintext = async (
  * Checks whether given actions would delete a suspiciously large part of the
  * plaintext directory because entries are missing in the vault. This happens
  * if a cloud client did not synchronize the vault (completely) yet or a drive
- * is not mounted, rarely on purpose.
+ * is not mounted, rarely on purpose. The same way deleting entries in the
+ * vault is refused if the plaintext directory is empty, for example since it
+ * is not mounted or has been recreated empty.
  * @param actions - Planned actions.
  * @param knownEntries - Number of entries synchronized before.
  * @param vaultEntries - Number of entries currently in the vault.
  * @param maximalPercentage - Share of known entries allowed to be deleted.
+ * @param plainEntries - Number of entries currently in the plaintext
+ * directory (unknown if not given).
  * @returns Reason to refuse the synchronization or null.
  */
 export const getMassDeletionReason = (
     actions: Array<Action>,
     knownEntries: number,
     vaultEntries: number,
-    maximalPercentage: number = DEFAULT_MAXIMAL_DELETION_PERCENTAGE
+    maximalPercentage: number = DEFAULT_MAXIMAL_DELETION_PERCENTAGE,
+    plainEntries?: number
 ): null | string => {
-    const deletions = actions.filter((action) =>
-        ['removeDirectory', 'trash'].includes(action.type) &&
-        'side' in action &&
-        action.side === 'plain'
-    ).length
-    if (deletions === 0 || knownEntries === 0)
+    if (knownEntries === 0)
         return null
 
+    /**
+     * Counts deletions on given side.
+     * @param side - Side to count deletions on.
+     * @returns Number of deletions.
+     */
+    const countDeletions = (side: Side) => actions.filter((action) =>
+        ['removeDirectory', 'trash'].includes(action.type) &&
+        'side' in action &&
+        action.side === side
+    ).length
     const hint = 'nothing was changed (cloud client not synchronized yet or ' +
         'drive not mounted?). Synchronize with "--allow-mass-delete" if ' +
         'this is intended.'
+
+    if (plainEntries === 0 && countDeletions('cipher') > 0)
+        return 'The plaintext directory is empty although ' +
+            `${String(knownEntries)} entries were synchronized before, ` +
+            'nothing was changed (drive not mounted or directory ' +
+            'recreated?). Synchronize with "--allow-mass-delete" if this is ' +
+            'intended.'
+
+    const deletions = countDeletions('plain')
+    if (deletions === 0)
+        return null
+
     if (vaultEntries === 0)
         return `The vault is empty although ${String(knownEntries)} ` +
             `entries were synchronized before, ${hint}`
@@ -490,17 +513,46 @@ export const synchronize = async (
         options.configurationDirectory ?? getConfigurationDirectory()
     )
 
-    await mkdir(roots.plain, {recursive: true})
     const releaseLock = await acquireLock(pairDirectory)
     try {
+        const {state, warning} =
+            await loadState(pairDirectory, roots.plain, roots.cipher)
+
+        /*
+            NOTE: A missing plaintext directory of an already synchronized
+            pair usually means a drive is not mounted or the path is wrong.
+            Creating it would delete everything in the vault, unless it gets
+            restored (sealed pair or "restoreEmptyPlaintext").
+        */
+        const plainExists = await getSnapshot(roots.plain) !== undefined
+        if (!plainExists) {
+            const knownEntries = Object.keys(state.entries).length
+            if (
+                !allowMassDeletion &&
+                knownEntries > 0 &&
+                state.seal === undefined &&
+                !restoreEmptyPlaintext
+            )
+                throw new MassDeletionError(
+                    `The plaintext directory "${roots.plain}" does not ` +
+                    `exist although ${String(knownEntries)} entries were ` +
+                    'synchronized before, nothing was changed (drive not ' +
+                    'mounted?). Synchronize with "--allow-mass-delete" if ' +
+                    'this is intended.'
+                )
+
+            if (!dryRun)
+                await mkdir(roots.plain, {recursive: true})
+        }
+
         if (!dryRun)
             await purgeTrash(pairDirectory, trashRetentionInDays, date)
 
-        const {state, warning} =
-            await loadState(pairDirectory, roots.plain, roots.cipher)
         const scans: Record<Side, ScanResult> = {
             cipher: await scan(roots.cipher, 'cipher', excludes),
-            plain: await scan(roots.plain, 'plain', excludes)
+            plain: plainExists || !dryRun ?
+                await scan(roots.plain, 'plain', excludes) :
+                {skipped: [], snapshots: new Map()}
         }
         const snapshots: Record<Side, Snapshots> = {
             cipher: scans.cipher.snapshots, plain: scans.plain.snapshots
@@ -512,7 +564,7 @@ export const synchronize = async (
             ...scans.cipher.skipped, ...scans.plain.skipped
         ])
             excluded.set(path, reason)
-        if (await isCaseInsensitive(roots.plain))
+        if ((plainExists || !dryRun) && await isCaseInsensitive(roots.plain))
             for (const path of findCaseCollisions(snapshots.cipher.keys()))
                 excluded.set(
                     path,
@@ -562,7 +614,8 @@ export const synchronize = async (
                 actions,
                 Object.keys(state.entries).length,
                 snapshots.cipher.size,
-                maximalDeletionPercentage
+                maximalDeletionPercentage,
+                snapshots.plain.size
             )
             // NOTE: Thrown before anything (including the state) changes.
             if (reason)
@@ -606,6 +659,32 @@ export const synchronize = async (
                 )
         }
 
+        /*
+            Snapshots of the versions this run synchronized, by path and side
+            (undefined if removed). Sides not acted on keep their scanned
+            snapshot. They get recorded instead of re-reading the entries at
+            the end, since an entry changed in between would be recorded as
+            synchronized otherwise and its change would never be transferred
+            (or even get lost by a later update from the other side or by
+            sealing).
+        */
+        const synchronizedSnapshots =
+            new Map<string, Partial<Record<Side, Snapshot | undefined>>>()
+        /**
+         * Remembers the synchronized version of given entry on given side.
+         * @param path - Relative posix path of the entry.
+         * @param side - Side of the entry.
+         * @param snapshot - Synchronized version (undefined if removed).
+         */
+        const remember = (
+            path: string, side: Side, snapshot: Snapshot | undefined
+        ) => {
+            synchronizedSnapshots.set(
+                path,
+                {...synchronizedSnapshots.get(path), [side]: snapshot}
+            )
+        }
+
         // NOTE: An undefined expected snapshot means "must not exist".
         /**
          * Encrypts or decrypts an entry (or recreates a symbolic link) to the
@@ -631,20 +710,24 @@ export const synchronize = async (
                 await assertUnchanged(to, path, expectedTarget)
                 await rm(targetPath, {force: true})
                 await symlink(expectedSource.target ?? '', targetPath)
+            } else
+                await transformFile(
+                    from === 'plain' ? encryptFileContent : decryptFileContent,
+                    key,
+                    sourcePath,
+                    targetPath,
+                    async () => {
+                        await assertUnchanged(from, path, expectedSource)
+                        await assertUnchanged(to, path, expectedTarget)
+                    }
+                )
 
-                return
-            }
-
-            await transformFile(
-                from === 'plain' ? encryptFileContent : decryptFileContent,
-                key,
-                sourcePath,
-                targetPath,
-                async () => {
-                    await assertUnchanged(from, path, expectedSource)
-                    await assertUnchanged(to, path, expectedTarget)
-                }
-            )
+            /*
+                NOTE: The source was asserted to be unchanged right before
+                committing, the target is taken right after writing it.
+            */
+            remember(path, from, expectedSource)
+            remember(path, to, await getSnapshot(targetPath))
         }
 
         /**
@@ -663,6 +746,7 @@ export const synchronize = async (
 
             await assertUnchanged(loser, path, loserSnapshot)
             await rename(getPath(loser, path), getPath(loser, conflictPath))
+            remember(path, loser, undefined)
             // NOTE: Renaming changes the change time.
             const conflictSnapshot =
                 await getSnapshot(getPath(loser, conflictPath))
@@ -693,6 +777,11 @@ export const synchronize = async (
                 await mkdir(
                     getPath(action.side, action.path), {recursive: true}
                 )
+                remember(
+                    action.path,
+                    action.side,
+                    await getSnapshot(getPath(action.side, action.path))
+                )
                 break
             case 'trash':
                 await assertUnchanged(
@@ -707,6 +796,7 @@ export const synchronize = async (
                         ...action.path.split('/')
                     )
                 )
+                remember(action.path, action.side, undefined)
                 break
             case 'removeDirectory':
                 try {
@@ -718,6 +808,11 @@ export const synchronize = async (
                     ))
                         throw error
                 }
+                remember(
+                    action.path,
+                    action.side,
+                    await getSnapshot(getPath(action.side, action.path))
+                )
                 break
             case 'compare':
             case 'conflict':
@@ -731,13 +826,40 @@ export const synchronize = async (
         }
 
         /**
-         * Records the current snapshots of given path in the state, forgets it
-         * if gone on both sides and keeps one sided leftovers unchanged.
+         * Determines the version of given entry on given side to record as
+         * synchronized: The one this run synchronized (or scanned if it did
+         * not act on this side). Directories carry no meta data, so existing
+         * ones are taken from disk, like parents created implicitly.
+         * @param path - Relative posix path of the entry.
+         * @param side - Side of the entry.
+         * @returns Synchronized version or undefined if it does not exist.
+         */
+        const getSynchronizedSnapshot = async (
+            path: string, side: Side
+        ): Promise<Snapshot | undefined> => {
+            const synchronized = synchronizedSnapshots.get(path)
+            const snapshot = synchronized && side in synchronized ?
+                synchronized[side] :
+                snapshots[side].get(path)
+
+            if (snapshot === undefined || snapshot.type === 'directory') {
+                const current = await getSnapshot(getPath(side, path))
+                if (current?.type === 'directory')
+                    return current
+            }
+
+            return snapshot
+        }
+        /**
+         * Records the synchronized versions of given path in the state,
+         * forgets it if gone on both sides and keeps one sided leftovers
+         * unchanged. Entries changed during this run thereby still differ
+         * from the state and get synchronized next time.
          * @param path - Relative posix path to refresh.
          */
         const refresh = async (path: string) => {
-            const plain = await getSnapshot(getPath('plain', path))
-            const cipher = await getSnapshot(getPath('cipher', path))
+            const plain = await getSynchronizedSnapshot(path, 'plain')
+            const cipher = await getSynchronizedSnapshot(path, 'cipher')
 
             if (plain && cipher && plain.type === cipher.type)
                 state.entries[path] = {cipher, plain}
